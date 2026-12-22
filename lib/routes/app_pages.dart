@@ -68,6 +68,8 @@ import '../pages/mine/account_setup/account_setup_binding.dart';
 import '../pages/mine/account_setup/account_setup_view.dart';
 import '../pages/mine/blacklist/blacklist_binding.dart';
 import '../pages/mine/blacklist/blacklist_view.dart';
+import '../pages/mine/edit_my_info/edit_my_info_binding.dart';
+import '../pages/mine/edit_my_info/edit_my_info_view.dart';
 import '../pages/mine/language_setup/language_setup_binding.dart';
 import '../pages/mine/language_setup/language_setup_view.dart';
 import '../pages/mine/my_info/my_info_binding.dart';
@@ -174,6 +176,11 @@ class AppPages {
       name: AppRoutes.myInfo,
       page: () => MyInfoPage(),
       binding: MyInfoBinding(),
+    ),
+    _pageBuilder(
+      name: AppRoutes.editMyInfo,
+      page: () => EditMyInfoPage(),
+      binding: EditMyInfoBinding(),
     ),
     _pageBuilder(
       name: AppRoutes.accountSetup,

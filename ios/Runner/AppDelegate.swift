@@ -3,7 +3,7 @@ import Flutter
 import FirebaseCore
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
     
     var replayKitChannel: FlutterMethodChannel! = nil
     var observeTimer: Timer?
@@ -13,21 +13,22 @@ import FirebaseCore
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        guard let controller = window?.rootViewController as? FlutterViewController else {
-            return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+        if FirebaseApp.app() == nil {
+            FirebaseApp.configure()
         }
-
-        FirebaseApp.configure()
-        
-        replayKitChannel = FlutterMethodChannel(name: "io.livekit.example.flutter/replaykit-channel",binaryMessenger: controller.binaryMessenger)
-        
-        replayKitChannel.setMethodCallHandler({
-            (call: FlutterMethodCall, result: @escaping  FlutterResult)  -> Void in
-            self.handleReplayKitFromFlutter(result: result, call:call)
-        })
-        
-        GeneratedPluginRegistrant.register(with: self)
         return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    }
+
+    func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+        replayKitChannel = FlutterMethodChannel(
+            name: "io.livekit.example.flutter/replaykit-channel",
+            binaryMessenger: engineBridge.applicationRegistrar.messenger()
+        )
+        replayKitChannel.setMethodCallHandler({
+            (call: FlutterMethodCall, result: @escaping FlutterResult) -> Void in
+            self.handleReplayKitFromFlutter(result: result, call: call)
+        })
+        GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     }
     
     func handleReplayKitFromFlutter(result:FlutterResult, call: FlutterMethodCall){
@@ -72,3 +73,5 @@ import FirebaseCore
         }
     }
 }
+
+class SceneDelegate: FlutterSceneDelegate {}

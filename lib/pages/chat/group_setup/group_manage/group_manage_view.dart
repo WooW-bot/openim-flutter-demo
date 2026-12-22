@@ -18,16 +18,27 @@ class GroupManagePage extends StatelessWidget {
         title: StrRes.groupManage,
       ),
       backgroundColor: Styles.c_F8F9FA,
-      body: Column(
-        children: [
-          _buildItemView(
-            text: StrRes.transferGroupOwnerRight,
-            onTap: logic.transferGroupOwnerRight,
-            showRightArrow: true,
-            isTopRadius: true,
-            isBottomRadius: true,
-          ),
-        ],
+      body: Obx(
+        () => Column(
+          children: [
+            _buildItemView(
+              text: StrRes.muteAllMember,
+              showSwitchButton: true,
+              switchOn: logic.isMuted,
+              onChanged: logic.toggleGroupMute,
+              isTopRadius: true,
+              isBottomRadius: true,
+            ),
+            10.verticalSpace,
+            _buildItemView(
+              text: StrRes.transferGroupOwnerRight,
+              onTap: logic.transferGroupOwnerRight,
+              showRightArrow: true,
+              isTopRadius: true,
+              isBottomRadius: true,
+            ),
+          ],
+        ),
       ),
     );
   }

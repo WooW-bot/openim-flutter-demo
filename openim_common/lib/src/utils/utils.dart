@@ -245,13 +245,49 @@ class IMUtils {
     return diff;
   }
 
+  static int? _platform;
+
+  static int? getTokenPlatformID(String? token) {
+    if (token == null || token.isEmpty) return null;
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return null;
+      final normalized = base64Url.normalize(parts[1]);
+      final payload = utf8.decode(base64Url.decode(normalized));
+      final map = jsonDecode(payload);
+      if (map is Map<String, dynamic>) {
+        final pid = map['PlatformID'] ?? map['platformID'];
+        if (pid is num && pid.toInt() > 0) return pid.toInt();
+      }
+    } catch (_) {}
+    return null;
+  }
+
   static int getPlatform() {
-    final context = Get.context!;
-    if (Platform.isAndroid) {
-      return context.isTablet ? 8 : 2;
-    } else {
-      return context.isTablet ? 9 : 1;
+    if (_platform != null) return _platform!;
+    final tokenPlatformID = getTokenPlatformID(DataSp.imToken);
+    if (tokenPlatformID != null) {
+      _platform = tokenPlatformID;
+      return _platform!;
     }
+    final context = Get.context;
+    bool isTablet;
+    if (context != null) {
+      isTablet = context.isTablet;
+    } else {
+      final view = WidgetsBinding.instance.platformDispatcher.views.firstOrNull;
+      if (view == null || view.devicePixelRatio <= 0) {
+        return Platform.isAndroid ? 2 : 1;
+      }
+      final logicalSize = view.physicalSize / view.devicePixelRatio;
+      isTablet = logicalSize.shortestSide >= 600;
+    }
+    if (Platform.isAndroid) {
+      _platform = isTablet ? 8 : 2;
+    } else {
+      _platform = isTablet ? 9 : 1;
+    }
+    return _platform!;
   }
 
   static String? generateMD5(String? data) {
@@ -686,8 +722,59 @@ class IMUtils {
         case MessageType.text:
           content = message.textElem!.content!;
           break;
+        case MessageType.atText:
+          content = message.atTextElem?.text ?? '';
+          if (replaceIdToNickname || isConversation) {
+            final atMap = getAtMapping(message, {});
+            atMap.forEach((uid, name) {
+              content = content?.replaceAll('@$uid', '@$name');
+            });
+          }
+          break;
         case MessageType.picture:
           content = '[${StrRes.picture}]';
+          break;
+        case MessageType.video:
+          content = '[${StrRes.video}]';
+          break;
+        case MessageType.voice:
+          content = '[${StrRes.voice}]';
+          break;
+        case MessageType.file:
+          content = '[${StrRes.file}]';
+          break;
+        case MessageType.location:
+          content = '[${StrRes.location}]';
+          break;
+        case MessageType.card:
+          content = '[${StrRes.carte}]';
+          break;
+        case MessageType.quote:
+          content = message.quoteElem?.text ?? '';
+          break;
+        case MessageType.revokeMessageNotification:
+          var revokerID = message.sendID ?? '';
+          var revokerName = message.senderNickname ?? '';
+          try {
+            final detail = message.notificationElem?.detail;
+            if (detail != null && detail.isNotEmpty) {
+              final map = json.decode(detail);
+              if (map is Map) {
+                revokerID = (map['revokerID'] ??
+                        map['revokerUserID'] ??
+                        revokerID)
+                    .toString();
+                revokerName =
+                    (map['revokerNickname'] ?? revokerName).toString();
+              }
+            }
+          } catch (_) {}
+          final isSelf = revokerID == OpenIM.iMManager.userID;
+          final who = isSelf
+              ? StrRes.you
+              : (revokerName.isNotEmpty ? revokerName : revokerID);
+          final space = Get.locale?.languageCode == 'en' ? ' ' : '';
+          content = '$who$space${StrRes.revokeMsg}';
           break;
         case MessageType.custom:
           var data = message.customElem!.data;
@@ -695,6 +782,16 @@ class IMUtils {
           var customType = map['customType'];
 
           switch (customType) {
+            case CustomMessageType.call:
+              final callData = parseCustomMessage(message);
+              if (callData is Map) {
+                final type = callData['type'];
+                final detail = (callData['content'] ?? '').toString();
+                final label =
+                    type == 'audio' ? StrRes.callVoice : StrRes.callVideo;
+                content = detail.isNotEmpty ? '[$label] $detail' : '[$label]';
+              }
+              break;
             case CustomMessageType.blockedByFriend:
               content = StrRes.blockedByFriendHint;
               break;
@@ -808,12 +905,13 @@ class IMUtils {
     final mapping = <String, String>{};
     try {
       if (message.contentType == MessageType.atText) {
-        final atUserIDs = message.atTextElem!.atUserList!;
-        final atUserInfos = message.atTextElem!.atUsersInfo!;
+        final atUserIDs = message.atTextElem?.atUserList ?? const [];
+        final atUserInfos = message.atTextElem?.atUsersInfo ?? const [];
 
         for (final userID in atUserIDs) {
-          final groupNickname =
-              (newMapping[userID] ?? atUserInfos.firstWhere((e) => e.atUserID == userID).groupNickname) ?? userID;
+          final groupNickname = newMapping[userID] ??
+              atUserInfos.firstWhereOrNull((e) => e.atUserID == userID)?.groupNickname ??
+              userID;
           mapping[userID] = getAtNickname(userID, groupNickname);
         }
       }
@@ -822,7 +920,7 @@ class IMUtils {
   }
 
   static String getAtNickname(String atUserID, String atNickname) {
-    return atUserID == 'atAllTag' ? StrRes.everyone : atNickname;
+    return (atUserID == 'AtAllTag' || atUserID == 'atAllTag') ? StrRes.everyone : atNickname;
   }
 
   static void previewUrlPicture(
@@ -894,49 +992,129 @@ class IMUtils {
     }
   }
 
+  static final Map<String, ValueNotifier<double?>> _fileDownloadNotifiers = {};
+
+  static ValueNotifier<double?> fileDownloadProgress(String clientMsgID) {
+    return _fileDownloadNotifiers.putIfAbsent(
+      clientMsgID,
+      () => ValueNotifier<double?>(null),
+    );
+  }
+
+  static Future<String?> getFileCachePath(Message message) async {
+    final fileElem = message.fileElem;
+    if (fileElem == null) return null;
+    final fileName = fileElem.fileName ?? 'file';
+    final msgId = message.clientMsgID ?? DateTime.now().millisecondsSinceEpoch.toString();
+    final dir = await getDownloadFileDir();
+    final lastDot = fileName.lastIndexOf('.');
+    if (lastDot > 0) {
+      final name = fileName.substring(0, lastDot);
+      final ext = fileName.substring(lastDot);
+      return '$dir/${name}_$msgId$ext';
+    }
+    return '$dir/${fileName}_$msgId';
+  }
+
+  static Future<String?> resolveAvailableFilePath(Message message) async {
+    final fileElem = message.fileElem;
+    if (fileElem == null) return null;
+    final sourcePath = fileElem.filePath;
+    final fileSize = fileElem.fileSize;
+    final cachePath = await getFileCachePath(message);
+
+    String? candidate;
+    if (await isExitFile(sourcePath)) {
+      candidate = sourcePath;
+    } else if (cachePath != null && await isExitFile(cachePath)) {
+      candidate = cachePath;
+    }
+    if (candidate == null) return null;
+    if (fileSize != null && fileSize > 0) {
+      final len = await File(candidate).length();
+      if (len != fileSize) return null;
+    }
+    return candidate;
+  }
+
+  static void _openResolvedFile(Message message, String availablePath) {
+    final fileElem = message.fileElem;
+    final fileName = fileElem?.fileName ?? '';
+    final url = fileElem?.sourceUrl;
+    final mimeType = lookupMimeType(fileName);
+    if (mimeType != null && mimeType.contains('image')) {
+      previewPicture(Message()
+        ..clientMsgID = message.clientMsgID
+        ..contentType = MessageType.picture
+        ..pictureElem = PictureElem(
+          sourcePath: availablePath,
+          sourcePicture: PictureInfo(url: url),
+        ));
+    } else {
+      openFileByOtherApp(availablePath);
+    }
+  }
+
   static void previewFile(Message message) async {
     final fileElem = message.fileElem;
-    if (null != fileElem) {
-      final sourcePath = fileElem.filePath;
-      final url = fileElem.sourceUrl;
-      final fileName = fileElem.fileName;
-      final fileSize = fileElem.fileSize;
-      final nameAndExt = fileName?.split('.');
-      final name = nameAndExt?.first;
-      final ext = nameAndExt?.last;
+    if (fileElem == null) return;
 
-      final dir = await getDownloadFileDir();
-
-      var cachePath = '$dir/${name}_${message.clientMsgID}.$ext';
-
-      final isExitSourcePath = await isExitFile(sourcePath);
-
-      final isExitCachePath = await isExitFile(cachePath);
-
-      Logger.print('isExitSourcePath:$isExitSourcePath, isExitCachePath:$isExitCachePath, cachePath:$cachePath');
-
-      final isExitNetwork = isUrlValid(url);
-      String? availablePath;
-      if (isExitSourcePath) {
-        availablePath = sourcePath;
-      } else if (isExitCachePath) {
-        availablePath = cachePath;
+    final availablePath = await resolveAvailableFilePath(message);
+    if (availablePath != null) {
+      if (message.clientMsgID != null) {
+        fileDownloadProgress(message.clientMsgID!).value = 1.0;
       }
-      final isAvailableFileSize =
-          isExitSourcePath || isExitCachePath ? (await File(availablePath!).length() == fileSize) : false;
-      Logger.print('previewFile isAvailableFileSize: $isAvailableFileSize   isExitNetwork: $isExitNetwork');
-      if (isAvailableFileSize) {
-        String? mimeType = lookupMimeType(fileName ?? '');
-        if (null != mimeType && allowVideoType(mimeType)) {
-        } else if (null != mimeType && mimeType.contains('image')) {
-          previewPicture(Message()
-            ..clientMsgID = message.clientMsgID
-            ..contentType = MessageType.picture
-            ..pictureElem = PictureElem(sourcePath: availablePath, sourcePicture: PictureInfo(url: url)));
-        } else {
-          openFileByOtherApp(availablePath);
+      _openResolvedFile(message, availablePath);
+      return;
+    }
+
+    final url = fileElem.sourceUrl;
+    if (!isUrlValid(url)) {
+      IMViews.showToast("File no longer valid");
+      return;
+    }
+
+    final msgId = message.clientMsgID ?? url!;
+    final notifier = fileDownloadProgress(msgId);
+    if (notifier.value != null && notifier.value! < 1.0) {
+      return;
+    }
+
+    final cachePath = await getFileCachePath(message);
+    if (cachePath == null) return;
+    final tempPath = '$cachePath.downloading';
+
+    notifier.value = 0.0;
+    try {
+      await HttpUtil.download(
+        url!,
+        cachePath: tempPath,
+        onProgress: (count, total) {
+          final expectedTotal =
+              total > 0 ? total : (fileElem.fileSize ?? 0);
+          if (expectedTotal > 0) {
+            notifier.value = (count / expectedTotal).clamp(0.0, 0.99);
+          }
+        },
+      );
+      final tempFile = File(tempPath);
+      if (await tempFile.exists()) {
+        final targetFile = File(cachePath);
+        if (await targetFile.exists()) {
+          await targetFile.delete();
         }
-      } else {}
+        await tempFile.rename(cachePath);
+      }
+      notifier.value = 1.0;
+      _openResolvedFile(message, cachePath);
+    } catch (e, s) {
+      Logger.print('previewFile download error: $e\n$s');
+      notifier.value = null;
+      final tempFile = File(tempPath);
+      if (await tempFile.exists()) {
+        await tempFile.delete();
+      }
+      IMViews.showToast('${StrRes.download} failed');
     }
   }
 
@@ -947,6 +1125,10 @@ class IMUtils {
       bool Function(int)? onAutoPlay,
       ValueChanged<int>? onPageChanged,
       bool onlySave = false}) {
+    if (message.isVideoType) {
+      return Get.to(() => ChatVideoPlayerPage(message: message)) ??
+          Future.value();
+    }
     final sources = message.isVideoType
         ? MediaSource(
             url: message.videoElem?.videoUrl,
@@ -967,6 +1149,38 @@ class IMUtils {
       initialIndex: 0,
       onAutoPlay: (index) => onAutoPlay != null ? onAutoPlay(index) : false,
       muted: muted,
+      onSave: (index) {
+        if (isNotNullEmptyStr(sources.url)) {
+          if (sources.isVideo) {
+            HttpUtil.saveUrlVideo(sources.url!);
+          } else {
+            saveImage(context, sources.url!);
+          }
+        } else if (sources.file != null && sources.file!.existsSync()) {
+          HttpUtil.saveFileToGallerySaver(
+            sources.file!,
+            name: sources.file!.path.split('/').last,
+          );
+        }
+      },
+      onLongPress: (index) {
+        if (sources.isVideo) return;
+        final url = sources.url ?? sources.file?.path ?? '';
+        if (url.isEmpty) return;
+        IMViews.openDownloadSheet(
+          url,
+          onDownload: () {
+            if (isNotNullEmptyStr(sources.url)) {
+              saveImage(context, sources.url!);
+            } else if (sources.file != null && sources.file!.existsSync()) {
+              HttpUtil.saveFileToGallerySaver(
+                sources.file!,
+                name: sources.file!.path.split('/').last,
+              );
+            }
+          },
+        );
+      },
     );
     return Navigator.of(context).push(
       PageRouteBuilder(
@@ -1014,13 +1228,41 @@ class IMUtils {
     Message message, {
     Function(UserInfo userInfo)? onViewUserInfo,
   }) async {
-    if (message.contentType == MessageType.picture || message.contentType == MessageType.video) {
+    if (message.contentType == MessageType.picture) {
       previewMediaFile(
         context: Get.context!,
         message: message,
       );
+    } else if (message.contentType == MessageType.video) {
+      Get.to(() => ChatVideoPlayerPage(message: message));
     } else if (message.contentType == MessageType.file) {
       previewFile(message);
+    } else if (message.contentType == MessageType.voice) {
+      VoicePlayerManager.instance.togglePlay(message);
+    } else if (message.contentType == MessageType.location) {
+      final elem = message.locationElem;
+      if (elem != null && elem.latitude != null && elem.longitude != null) {
+        final (address1, address2) = parseLocationDescription(
+          elem.description,
+          elem.latitude,
+          elem.longitude,
+        );
+        Get.to(() => MapView(
+              latitude: elem.latitude!,
+              longitude: elem.longitude!,
+              address1: address1,
+              address2: address2,
+            ));
+      }
+    } else if (message.contentType == MessageType.card) {
+      final elem = message.cardElem;
+      if (elem != null) {
+        onViewUserInfo?.call(UserInfo(
+          userID: elem.userID,
+          nickname: elem.nickname,
+          faceURL: elem.faceURL,
+        ));
+      }
     }
   }
 

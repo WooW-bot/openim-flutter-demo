@@ -110,7 +110,11 @@ class _ControlsViewState extends State<ControlsView> {
   }
 
   _roomDidUpdate(Room room) {
+    final isFirstRoom = _room == null;
     _room ??= room;
+    if (isFirstRoom) {
+      _room?.setSpeakerOn(_enabledSpeaker);
+    }
     if (room.localParticipant != null && _participant == null) {
       _participant = room.localParticipant;
       _participant?.addListener(_onChange);
@@ -124,6 +128,7 @@ class _ControlsViewState extends State<ControlsView> {
       _callState = state;
       if (_callState == CallState.calling) {
         _startCallingTimer();
+        _syncSpeakerState();
       }
     });
   }
@@ -199,12 +204,28 @@ class _ControlsViewState extends State<ControlsView> {
     await _participant?.setCameraEnabled(true, cameraCaptureOptions: CameraCaptureOptions(cameraPosition: position));
   }
 
+  Future<void> _syncSpeakerState() async {
+    if (_enabledSpeaker) {
+      await _enableSpeaker();
+    } else {
+      await _disableSpeaker();
+    }
+  }
+
   Future<void> _disableSpeaker() async {
-    await Hardware.instance.setSpeakerphoneOn(false);
+    if (_room != null) {
+      await _room!.setSpeakerOn(false);
+    } else {
+      await Hardware.instance.setSpeakerphoneOn(false);
+    }
   }
 
   Future<void> _enableSpeaker() async {
-    await Hardware.instance.setSpeakerphoneOn(true);
+    if (_room != null) {
+      await _room!.setSpeakerOn(true);
+    } else {
+      await Hardware.instance.setSpeakerphoneOn(true);
+    }
   }
 
   void _selectAudioOutput(MediaDevice device) async {

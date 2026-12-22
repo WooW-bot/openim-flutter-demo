@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_openim_sdk/flutter_openim_sdk.dart';
+import 'package:get/get.dart';
 import 'package:openim_common/openim_common.dart';
 import 'package:sprintf/sprintf.dart';
 
@@ -11,9 +12,11 @@ class ChatHintTextView extends StatelessWidget {
     super.key,
     required this.message,
     required this.onTapUserProfile,
+    this.onReEdit,
   });
   final Message message;
   final ValueChanged<({String userID, String name, String? faceURL, String? groupID})> onTapUserProfile;
+  final VoidCallback? onReEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -443,6 +446,38 @@ class ChatHintTextView extends StatelessWidget {
               ],
             ),
           );
+        case MessageType.revokeMessageNotification:
+          {
+            final revokerID = (map['revokerID'] ??
+                    map['revokerUserID'] ??
+                    message.sendID ??
+                    '')
+                .toString();
+            final isSelf = revokerID == OpenIM.iMManager.userID;
+            final revokerName = (map['revokerNickname'] ??
+                    message.senderNickname ??
+                    revokerID)
+                .toString();
+            final who = isSelf ? StrRes.you : revokerName;
+            final space = Get.locale?.languageCode == 'en' ? ' ' : '';
+            final reEditLabel =
+                Get.locale?.languageCode == 'en' ? ' Re-edit' : ' 重新编辑';
+            return RichText(
+              textAlign: TextAlign.center,
+              text: TextSpan(
+                text: '$who$space${StrRes.revokeMsg}',
+                style: Styles.ts_8E9AB0_12sp,
+                children: [
+                  if (isSelf && onReEdit != null)
+                    TextSpan(
+                      text: reEditLabel,
+                      style: Styles.ts_0089FF_12sp,
+                      recognizer: TapGestureRecognizer()..onTap = onReEdit,
+                    ),
+                ],
+              ),
+            );
+          }
         case MessageType.groupInfoSetNameNotification:
           final ntf = GroupNotification.fromJson(map);
           return RichText(

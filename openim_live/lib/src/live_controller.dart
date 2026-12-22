@@ -49,6 +49,22 @@ mixin OpenIMLive {
   CallEvent? _beCalledEvent;
 
   bool _autoPickup = false;
+  Timer? _ringTimeoutTimer;
+
+  void _startRingTimeout(SignalingInfo info, {required int seconds}) {
+    _cancelRingTimeout();
+    final roomId = info.invitation?.roomID;
+    _ringTimeoutTimer = Timer(Duration(seconds: seconds), () {
+      if (!isBusy) return;
+      if (roomId != null && OpenIMLiveClient().currentRoomID != roomId) return;
+      signalingSubject.add(CallEvent(CallState.timeout, info));
+    });
+  }
+
+  void _cancelRingTimeout() {
+    _ringTimeoutTimer?.cancel();
+    _ringTimeoutTimer = null;
+  }
 
   final _ring = 'assets/audio/live_ring.wav';
   final _audioPlayer = AudioPlayer(
@@ -61,6 +77,7 @@ mixin OpenIMLive {
   bool get isBusy => OpenIMLiveClient().isBusy;
 
   onCloseLive() {
+    _cancelRingTimeout();
     signalingSubject.close();
     backgroundSubject.close();
     roomParticipantDisconnectedSubject.close();
@@ -102,10 +119,18 @@ mixin OpenIMLive {
             if (Platform.isAndroid && _isRunningBackground) {
               _beCalledEvent = event;
               if (await Permissions.checkSystemAlertWindow()) {
+                _startRingTimeout(
+                  event.data,
+                  seconds: (event.data.invitation?.timeout ?? 30) + 2,
+                );
                 return;
               }
             }
             _beCalledEvent = null;
+            _startRingTimeout(
+              event.data,
+              seconds: (event.data.invitation?.timeout ?? 30) + 2,
+            );
             OpenIMLiveClient().start(
               Get.overlayContext!,
               callEventSubject: signalingSubject,
@@ -135,18 +160,24 @@ mixin OpenIMLive {
               onRoomDisconnected: () => onRoomDisconnected(event.data),
             );
           } else if (event.state == CallState.beRejected) {
+            _cancelRingTimeout();
             insertSignalingMessageSubject.add(event);
             _stopSound();
           } else if (event.state == CallState.beHangup) {
+            _cancelRingTimeout();
             _stopSound();
           } else if (event.state == CallState.beCanceled) {
+            _cancelRingTimeout();
             insertSignalingMessageSubject.add(event);
             _stopSound();
           } else if (event.state == CallState.beAccepted) {
+            _cancelRingTimeout();
             _stopSound();
           } else if (event.state == CallState.otherReject || event.state == CallState.otherAccepted) {
+            _cancelRingTimeout();
             _stopSound();
           } else if (event.state == CallState.timeout) {
+            _cancelRingTimeout();
             insertSignalingMessageSubject.add(event);
 
             _stopSound();
@@ -231,6 +262,7 @@ mixin OpenIMLive {
   }
 
   onError(error, stack) {
+    _cancelRingTimeout();
     Logger.print('onError=====> $error $stack');
     OpenIMLiveClient().close();
     _stopSound();
@@ -246,6 +278,10 @@ mixin OpenIMLive {
   onRoomDisconnected(SignalingInfo signalingInfo) {}
 
   Future<SignalingCertificate> onDialSingle(SignalingInfo signaling) async {
+    _startRingTimeout(
+      signaling,
+      seconds: signaling.invitation?.timeout ?? 30,
+    );
     final data = {'customType': CustomMessageType.callingInvite, 'data': signaling.invitation!.toJson()};
     final message = await OpenIM.iMManager.messageManager
         .createCustomMessage(data: jsonEncode(data), extension: '', description: '');
@@ -260,16 +296,20 @@ mixin OpenIMLive {
   }
 
   Future<SignalingCertificate> onTapPickup(SignalingInfo signaling) async {
+    _cancelRingTimeout();
     _beCalledEvent = null; // ios bug
     _autoPickup = false;
     _stopSound();
     final data = {'customType': CustomMessageType.callingAccept, 'data': signaling.invitation!.toJson()};
     final message = await OpenIM.iMManager.messageManager
         .createCustomMessage(data: jsonEncode(data), extension: '', description: '');
+    final recvUserID = signaling.invitation!.inviterUserID == OpenIM.iMManager.userID
+        ? signaling.invitation!.inviteeUserIDList!.first
+        : signaling.invitation!.inviterUserID;
     OpenIM.iMManager.messageManager.sendMessage(
         message: message,
         offlinePushInfo: OfflinePushInfo(),
-        userID: signaling.invitation!.inviterUserID,
+        userID: recvUserID,
         isOnlineOnly: true);
     final certificate = await Apis.getTokenForRTC(signaling.invitation!.roomID!, OpenIM.iMManager.userID);
 
@@ -277,6 +317,7 @@ mixin OpenIMLive {
   }
 
   onTapReject(SignalingInfo signaling) async {
+    _cancelRingTimeout();
     _stopSound();
     insertSignalingMessageSubject.add(CallEvent(CallState.reject, signaling));
 
@@ -291,6 +332,7 @@ mixin OpenIMLive {
   }
 
   onTapCancel(SignalingInfo signaling) async {
+    _cancelRingTimeout();
     _stopSound();
     insertSignalingMessageSubject.add(CallEvent(CallState.cancel, signaling));
 
@@ -310,10 +352,13 @@ mixin OpenIMLive {
     final message = await OpenIM.iMManager.messageManager
         .createCustomMessage(data: jsonEncode(data), extension: '', description: '');
 
+    final recvUserID = signaling.invitation!.inviterUserID == OpenIM.iMManager.userID
+        ? signaling.invitation!.inviteeUserIDList!.first
+        : signaling.invitation!.inviterUserID;
     OpenIM.iMManager.messageManager.sendMessage(
         message: message,
         offlinePushInfo: OfflinePushInfo(),
-        userID: signaling.invitation!.inviterUserID,
+        userID: recvUserID,
         isOnlineOnly: true);
 
     return true;

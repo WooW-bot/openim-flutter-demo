@@ -41,43 +41,43 @@ mixin IMCallback {
 
   Function(int current, int size)? onUploadProgress;
 
-  final conversationAddedSubject = BehaviorSubject<List<ConversationInfo>>();
+  var conversationAddedSubject = BehaviorSubject<List<ConversationInfo>>();
 
-  final conversationChangedSubject = BehaviorSubject<List<ConversationInfo>>();
+  var conversationChangedSubject = BehaviorSubject<List<ConversationInfo>>();
 
   final unreadMsgCountEventSubject = PublishSubject<int>();
 
-  final friendApplicationChangedSubject = BehaviorSubject<FriendApplicationInfo>();
+  var friendApplicationChangedSubject = BehaviorSubject<FriendApplicationInfo>();
 
-  final friendAddSubject = BehaviorSubject<FriendInfo>();
+  var friendAddSubject = BehaviorSubject<FriendInfo>();
 
-  final friendDelSubject = BehaviorSubject<FriendInfo>();
+  var friendDelSubject = BehaviorSubject<FriendInfo>();
 
   final friendInfoChangedSubject = PublishSubject<FriendInfo>();
 
-  final selfInfoUpdatedSubject = BehaviorSubject<UserInfo>();
+  var selfInfoUpdatedSubject = BehaviorSubject<UserInfo>();
 
-  final userStatusChangedSubject = BehaviorSubject<UserStatusInfo>();
+  var userStatusChangedSubject = BehaviorSubject<UserStatusInfo>();
 
-  final groupInfoUpdatedSubject = BehaviorSubject<GroupInfo>();
+  var groupInfoUpdatedSubject = BehaviorSubject<GroupInfo>();
 
-  final groupApplicationChangedSubject = BehaviorSubject<GroupApplicationInfo>();
+  var groupApplicationChangedSubject = BehaviorSubject<GroupApplicationInfo>();
 
   final initializedSubject = PublishSubject<bool>();
 
-  final memberAddedSubject = BehaviorSubject<GroupMembersInfo>();
+  var memberAddedSubject = BehaviorSubject<GroupMembersInfo>();
 
-  final memberDeletedSubject = BehaviorSubject<GroupMembersInfo>();
+  var memberDeletedSubject = BehaviorSubject<GroupMembersInfo>();
 
   final memberInfoChangedSubject = PublishSubject<GroupMembersInfo>();
 
-  final joinedGroupDeletedSubject = BehaviorSubject<GroupInfo>();
+  var joinedGroupDeletedSubject = BehaviorSubject<GroupInfo>();
 
-  final joinedGroupAddedSubject = BehaviorSubject<GroupInfo>();
+  var joinedGroupAddedSubject = BehaviorSubject<GroupInfo>();
 
   final onKickedOfflineSubject = PublishSubject<KickoffType>();
 
-  final imSdkStatusSubject = ReplaySubject<({IMSdkStatus status, bool reInstall, int? progress})>();
+  var imSdkStatusSubject = ReplaySubject<({IMSdkStatus status, bool reInstall, int? progress})>();
 
   final imSdkStatusPublishSubject = PublishSubject<({IMSdkStatus status, bool reInstall, int? progress})>();
 
@@ -223,6 +223,38 @@ mixin IMCallback {
 
   void inputStateChanged(InputStatusChangedData status) {
     inputStateChangedSubject.addSafely(status);
+  }
+
+  void resetSubjects() {
+    conversationAddedSubject.close();
+    conversationChangedSubject.close();
+    friendApplicationChangedSubject.close();
+    friendAddSubject.close();
+    friendDelSubject.close();
+    selfInfoUpdatedSubject.close();
+    userStatusChangedSubject.close();
+    groupInfoUpdatedSubject.close();
+    groupApplicationChangedSubject.close();
+    memberAddedSubject.close();
+    memberDeletedSubject.close();
+    joinedGroupDeletedSubject.close();
+    joinedGroupAddedSubject.close();
+    imSdkStatusSubject.close();
+
+    conversationAddedSubject = BehaviorSubject<List<ConversationInfo>>();
+    conversationChangedSubject = BehaviorSubject<List<ConversationInfo>>();
+    friendApplicationChangedSubject = BehaviorSubject<FriendApplicationInfo>();
+    friendAddSubject = BehaviorSubject<FriendInfo>();
+    friendDelSubject = BehaviorSubject<FriendInfo>();
+    selfInfoUpdatedSubject = BehaviorSubject<UserInfo>();
+    userStatusChangedSubject = BehaviorSubject<UserStatusInfo>();
+    groupInfoUpdatedSubject = BehaviorSubject<GroupInfo>();
+    groupApplicationChangedSubject = BehaviorSubject<GroupApplicationInfo>();
+    memberAddedSubject = BehaviorSubject<GroupMembersInfo>();
+    memberDeletedSubject = BehaviorSubject<GroupMembersInfo>();
+    joinedGroupDeletedSubject = BehaviorSubject<GroupInfo>();
+    joinedGroupAddedSubject = BehaviorSubject<GroupInfo>();
+    imSdkStatusSubject = ReplaySubject<({IMSdkStatus status, bool reInstall, int? progress})>();
   }
 
   void close() {

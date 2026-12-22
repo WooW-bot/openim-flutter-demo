@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_openim_sdk/flutter_openim_sdk.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:openim_common/openim_common.dart';
 import 'package:sprintf/sprintf.dart';
 
@@ -20,12 +21,26 @@ class ChatReadTagView extends StatelessWidget {
 
   int get _unreadCount => message.attachedInfoElem?.groupHasReadInfo?.unreadCount ?? 0;
 
-  bool get isRead => message.isRead!;
+  bool get isRead => message.isRead == true;
 
   @override
   Widget build(BuildContext context) {
     if (message.isSingleChat) {
-      return (isRead ? StrRes.hasRead : StrRes.unread).toText..style = (isRead ? Styles.ts_8E9AB0_12sp : Styles.ts_0089FF_12sp);
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isRead ? Icons.done_all : Icons.done,
+            size: 13.w,
+            color: isRead ? Styles.c_8E9AB0 : Styles.c_0089FF,
+          ),
+          2.horizontalSpace,
+          Text(
+            isRead ? StrRes.hasRead : StrRes.unread,
+            style: isRead ? Styles.ts_8E9AB0_12sp : Styles.ts_0089FF_12sp,
+          ),
+        ],
+      );
     } else {
       if (_needReadMemberCount == 0) return const SizedBox();
       bool isAllRead = _unreadCount <= 0;

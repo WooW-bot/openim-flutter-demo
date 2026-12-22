@@ -89,11 +89,16 @@ class UserProfilePanelLogic extends GetxController {
     });
 
     _memberInfoChangedSub = imLogic.memberInfoChangedSubject.listen((value) {
-      if (value.userID == userInfo.value.userID) {
+      if (value.groupID == groupID && value.userID == userInfo.value.userID) {
         if (null != value.muteEndTime) {
           _calMuteTime(value.muteEndTime!);
         }
-        groupUserNickname.value = value.nickname ?? '';
+        if (null != value.roleLevel) {
+          hasAdminPermission.value = value.roleLevel == GroupRoleLevel.admin;
+        }
+        if (null != value.nickname && value.nickname!.isNotEmpty) {
+          groupUserNickname.value = value.nickname!;
+        }
       }
     });
     super.onInit();
@@ -287,14 +292,61 @@ class UserProfilePanelLogic extends GetxController {
   }
 
   _calMuteTime(int time) {
-    var date = DateUtil.formatDateMs(time, format: IMUtils.getTimeFormat2());
-    var now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    if (time <= 0) {
+      mutedTime.value = "";
+      return;
+    }
+    var now = DateTime.now().millisecondsSinceEpoch;
     var diff = time - now;
     if (diff > 0) {
-      mutedTime.value = date;
+      mutedTime.value = DateUtil.formatDateMs(time, format: IMUtils.getTimeFormat2());
     } else {
       mutedTime.value = "";
     }
+  }
+
+  Future<void> setMemberMute() async {
+    if (!isGroupMemberPage || !iHasMutePermissions.value || isMyself) return;
+    final items = <SheetItem>[
+      SheetItem(label: '10分钟', onTap: () => _applyMemberMute(600)),
+      SheetItem(label: '1小时', onTap: () => _applyMemberMute(3600)),
+      SheetItem(label: '12小时', onTap: () => _applyMemberMute(43200)),
+      SheetItem(label: '1天', onTap: () => _applyMemberMute(86400)),
+      if (mutedTime.value.isNotEmpty)
+        SheetItem(label: StrRes.unmute, onTap: () => _applyMemberMute(0)),
+    ];
+    await Get.bottomSheet(BottomSheetView(items: items));
+  }
+
+  Future<void> _applyMemberMute(int seconds) async {
+    await LoadingView.singleton.wrap(
+      asyncFunction: () => OpenIM.iMManager.groupManager.changeGroupMemberMute(
+        groupID: groupID!,
+        userID: userInfo.value.userID!,
+        seconds: seconds,
+      ),
+    );
+    if (seconds == 0) {
+      mutedTime.value = "";
+    } else {
+      final endMs = DateTime.now().millisecondsSinceEpoch + seconds * 1000;
+      mutedTime.value = DateUtil.formatDateMs(endMs, format: IMUtils.getTimeFormat2());
+    }
+  }
+
+  Future<void> toggleSetAdmin(bool enable) async {
+    if (!isGroupMemberPage || !iAmOwner.value || isMyself) return;
+    final targetRole = enable ? GroupRoleLevel.admin : GroupRoleLevel.member;
+    await LoadingView.singleton.wrap(
+      asyncFunction: () => OpenIM.iMManager.groupManager.setGroupMemberInfo(
+        groupMembersInfo: SetGroupMemberInfo(
+          groupID: groupID!,
+          userID: userInfo.value.userID!,
+          roleLevel: targetRole,
+        ),
+      ),
+    );
+    hasAdminPermission.value = enable;
   }
 
   String getShowName() {

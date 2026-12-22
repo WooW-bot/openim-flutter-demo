@@ -14,6 +14,7 @@ class AppNavigator {
   AppNavigator._();
 
   static void startLogin() {
+    if (Get.currentRoute == AppRoutes.login) return;
     Get.offAllNamed(AppRoutes.login);
   }
 

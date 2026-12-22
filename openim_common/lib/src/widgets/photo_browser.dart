@@ -95,7 +95,9 @@ class _MediaBrowserState extends State<MediaBrowser> with TickerProviderStateMix
     return Material(
       color: Colors.transparent,
       shadowColor: Colors.transparent,
-      child: ExtendedImageSlidePage(
+      child: Stack(
+        children: [
+          ExtendedImageSlidePage(
         key: slidePagekey,
         slideAxis: SlideAxis.both,
         slideType: SlideType.wholePage,
@@ -235,6 +237,29 @@ class _MediaBrowserState extends State<MediaBrowser> with TickerProviderStateMix
             },
           ),
         ),
+      ),
+          if (widget.onSave != null && !widget.sources[currentIndex].isVideo)
+            Positioned(
+              right: 20,
+              bottom: 36,
+              child: GestureDetector(
+                onTap: () => widget.onSave?.call(currentIndex),
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Icon(
+                    Icons.download_rounded,
+                    color: Colors.white,
+                    size: 22,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

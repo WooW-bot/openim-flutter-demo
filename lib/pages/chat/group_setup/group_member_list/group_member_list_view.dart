@@ -34,13 +34,14 @@ class GroupMemberListPage extends StatelessWidget {
           backgroundColor: Styles.c_F8F9FA,
           body: Column(
             children: [
-              GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: logic.search,
-                child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
-                  color: Styles.c_FFFFFF,
-                  child: const SearchBox(),
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
+                color: Styles.c_FFFFFF,
+                child: SearchBox(
+                  enabled: true,
+                  controller: logic.searchCtrl,
+                  onChanged: (v) => logic.searchKeyword.value = v,
+                  onCleared: () => logic.searchKeyword.value = '',
                 ),
               ),
               if (logic.opType == GroupMemberOpType.at && logic.isOwnerOrAdmin)
@@ -76,8 +77,8 @@ class GroupMemberListPage extends StatelessWidget {
                   header: IMViews.buildHeader(),
                   footer: IMViews.buildFooter(),
                   child: ListView.builder(
-                    itemCount: logic.memberList.length,
-                    itemBuilder: (_, index) => Obx(() => _buildItemView(logic.memberList[index])),
+                    itemCount: logic.displayMemberList.length,
+                    itemBuilder: (_, index) => Obx(() => _buildItemView(logic.displayMemberList[index])),
                   ),
                 ),
               ),

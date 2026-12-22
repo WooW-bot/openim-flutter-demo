@@ -49,7 +49,7 @@ dependencies:
   flutter_spinkit: ^5.1.0
   percent_indicator: ^4.2.3
   flutter_image_compress: ^2.1.0
-  font_awesome_flutter: ^10.9.1
+  font_awesome_flutter: ^11.0.0
   dart_date: ^1.1.1
   video_compress: ^3.1.2
   just_audio: ^0.10.5
@@ -63,7 +63,7 @@ dependencies:
   gesture_password_widget: ^2.0.1
   sound_mode: ^3.1.1
   device_info_plus: ^11.3.0
-  extended_text_field: ^16.0.0
+  extended_text_field: ^17.0.0
   extended_text: ^15.0.2
   animate_do: ^4.2.0
   emoji_picker_flutter: ^4.3.0

@@ -26,6 +26,9 @@ class ChatItemContainer extends StatelessWidget {
     this.onTapRightAvatar,
     this.onLongPressRightAvatar,
     this.onFailedToResend,
+    this.popupMenuController,
+    this.popupMenuBuilder,
+    this.readTagView,
   });
   final String id;
   final String? leftFaceUrl;
@@ -48,6 +51,9 @@ class ChatItemContainer extends StatelessWidget {
   final Function()? onTapRightAvatar;
   final Function()? onLongPressRightAvatar;
   final Function()? onFailedToResend;
+  final CustomPopupMenuController? popupMenuController;
+  final Widget Function()? popupMenuBuilder;
+  final Widget? readTagView;
 
   @override
   Widget build(BuildContext context) {
@@ -71,7 +77,18 @@ class ChatItemContainer extends StatelessWidget {
     );
   }
 
-  Widget _buildChildView(BubbleType type) => isBubbleBg ? ChatBubble(bubbleType: type, child: child) : child;
+  Widget _buildChildView(BubbleType type) {
+    final bubble = isBubbleBg ? ChatBubble(bubbleType: type, child: child) : child;
+    if (popupMenuBuilder == null) return bubble;
+    return CopyCustomPopupMenu(
+      controller: popupMenuController,
+      pressType: PressType.longPress,
+      arrowColor: const Color(0xFF4C4C4C),
+      barrierColor: Colors.transparent,
+      menuBuilder: popupMenuBuilder!,
+      child: bubble,
+    );
+  }
 
   Widget _buildLeftView() => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -121,6 +138,7 @@ class ChatItemContainer extends StatelessWidget {
               4.verticalSpace,
               Row(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   if (isSendFailed)
                     ChatSendFailedView(
@@ -131,6 +149,11 @@ class ChatItemContainer extends StatelessWidget {
                       stream: sendStatusStream,
                     ),
                   if (isSending) ChatDelayedStatusView(isSending: isSending),
+                  if (!isSending && !isSendFailed && readTagView != null)
+                    Padding(
+                      padding: EdgeInsets.only(right: 4.w, bottom: 2.h),
+                      child: readTagView!,
+                    ),
                   4.horizontalSpace,
                   _buildChildView(BubbleType.send),
                 ],

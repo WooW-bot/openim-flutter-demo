@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:collection/collection.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_openim_sdk/flutter_openim_sdk.dart';
 import 'package:get/get.dart';
 import 'package:openim/routes/app_navigator.dart';
@@ -26,6 +27,8 @@ class GroupMemberListLogic extends GetxController {
   final controller = RefreshController();
   final memberList = <GroupMembersInfo>[].obs;
   final checkedList = <GroupMembersInfo>[].obs;
+  final searchCtrl = TextEditingController();
+  final searchKeyword = ''.obs;
   final poController = CustomPopupMenuController();
   int count = 500;
   final myGroupMemberLevel = 1.obs;
@@ -49,8 +52,19 @@ class GroupMemberListLogic extends GetxController {
 
   int get maxLength => min(groupInfo.memberCount!, 10);
 
+  List<GroupMembersInfo> get displayMemberList {
+    final kw = searchKeyword.value.trim().toLowerCase();
+    if (kw.isEmpty) return memberList;
+    return memberList.where((m) {
+      final name = (m.nickname ?? '').toLowerCase();
+      final uid = (m.userID ?? '').toLowerCase();
+      return name.contains(kw) || uid.contains(kw);
+    }).toList();
+  }
+
   @override
   void onClose() {
+    searchCtrl.dispose();
     mISub.cancel();
     super.onClose();
   }
@@ -206,6 +220,16 @@ class GroupMemberListLogic extends GetxController {
     Get.back(result: checkedList.value);
   }
 
-  bool hiddenMember(GroupMembersInfo membersInfo) =>
-      excludeSelfFromList && membersInfo.userID == OpenIM.iMManager.userID;
+  bool hiddenMember(GroupMembersInfo membersInfo) {
+    if (excludeSelfFromList && membersInfo.userID == OpenIM.iMManager.userID) {
+      return true;
+    }
+    if (isDelMember) {
+      if (membersInfo.userID == OpenIM.iMManager.userID) return true;
+      if (isOwner) return membersInfo.roleLevel == GroupRoleLevel.owner;
+      if (isAdmin) return membersInfo.roleLevel != GroupRoleLevel.member;
+      return true;
+    }
+    return false;
+  }
 }

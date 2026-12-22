@@ -242,26 +242,10 @@ abstract class SignalState<T extends SignalView> extends State<T> {
                   //   ..width = 1.sw
                   //   ..height = 1.sh,
                   if (null != remoteParticipantTrack)
-                    ParticipantWidget.widgetFor(smallScreenIsRemote ? remoteParticipantTrack! : localParticipantTrack!),
-
-                  if (null != localParticipantTrack)
-                    Positioned(
-                      top: 97.h,
-                      right: 12.w,
-                      child: GestureDetector(
-                        child: SizedBox(
-                          width: 120.w,
-                          height: 180.h,
-                          child: ParticipantWidget.widgetFor(
-                              smallScreenIsRemote ? localParticipantTrack! : remoteParticipantTrack!),
-                        ),
-                        onTap: () {
-                          if (remoteParticipantTrack != null) {
-                            setState(() {
-                              smallScreenIsRemote = !smallScreenIsRemote;
-                            });
-                          }
-                        },
+                    KeyedSubtree(
+                      key: ValueKey('main_${smallScreenIsRemote ? 'remote' : 'local'}'),
+                      child: ParticipantWidget.widgetFor(
+                        smallScreenIsRemote ? remoteParticipantTrack! : localParticipantTrack!,
                       ),
                     ),
 
@@ -281,6 +265,34 @@ abstract class SignalState<T extends SignalView> extends State<T> {
                     onCancel: onTapCancel,
                     onChangedCallState: (state) => callState = state,
                   ),
+
+                  if (null != localParticipantTrack)
+                    Positioned(
+                      top: 97.h,
+                      right: 12.w,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          if (remoteParticipantTrack != null) {
+                            setState(() {
+                              smallScreenIsRemote = !smallScreenIsRemote;
+                            });
+                          }
+                        },
+                        child: SizedBox(
+                          width: 120.w,
+                          height: 180.h,
+                          child: IgnorePointer(
+                            child: KeyedSubtree(
+                              key: ValueKey('small_${smallScreenIsRemote ? 'local' : 'remote'}'),
+                              child: ParticipantWidget.widgetFor(
+                                smallScreenIsRemote ? localParticipantTrack! : remoteParticipantTrack!,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

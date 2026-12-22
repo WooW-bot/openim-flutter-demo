@@ -21,6 +21,8 @@ class ChatSetupLogic extends GetxController {
 
   bool get isPinned => conversationInfo.value.isPinned == true;
 
+  bool get isNotDisturb => (conversationInfo.value.recvMsgOpt ?? 0) != ReceiveMessageOpt.receive;
+
   @override
   void onClose() {
     ccSub.cancel();
@@ -83,4 +85,45 @@ class ChatSetupLogic extends GetxController {
         nickname: conversationInfo.value.showName,
         faceURL: conversationInfo.value.faceURL,
       );
+
+  Future<void> toggleTopContacts() async {
+    final nextPinned = !isPinned;
+    await LoadingView.singleton.wrap(
+      asyncFunction: () => OpenIM.iMManager.conversationManager.pinConversation(
+        conversationID: conversationID,
+        isPinned: nextPinned,
+      ),
+    );
+    conversationInfo.update((val) {
+      val?.isPinned = nextPinned;
+    });
+  }
+
+  Future<void> toggleNotDisturb() async {
+    final nextOpt = isNotDisturb ? ReceiveMessageOpt.receive : ReceiveMessageOpt.notNotify;
+    await LoadingView.singleton.wrap(
+      asyncFunction: () => OpenIM.iMManager.conversationManager.setConversation(
+        conversationID,
+        ConversationReq(recvMsgOpt: nextOpt),
+      ),
+    );
+    conversationInfo.update((val) {
+      val?.recvMsgOpt = nextOpt;
+    });
+  }
+
+  Future<void> clearChatHistory() async {
+    final confirm = await Get.dialog(CustomDialog(
+      title: StrRes.confirmClearChatHistory,
+    ));
+    if (confirm != true) return;
+    await LoadingView.singleton.wrap(
+      asyncFunction: () async {
+        await OpenIM.iMManager.conversationManager
+            .clearConversationAndDeleteAllMsg(conversationID: conversationID);
+        chatLogic.messageList.clear();
+      },
+    );
+    IMViews.showToast(StrRes.clearChatHistory);
+  }
 }

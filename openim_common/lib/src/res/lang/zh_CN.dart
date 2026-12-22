@@ -139,7 +139,7 @@ const Map<String, String> zh_CN = {
   "rejected": "已拒绝",
   "networkAnomaly": "网络异常",
   'forwardMaxCountHint': '当前仅支持转发最多二十条消息~',
-  "typing": "正在输入...",
+  "typing": "对方正在输入...",
   "addSuccessfully": "添加成功",
   "addFailed": "添加失败",
   "setSuccessfully": "设置成功",

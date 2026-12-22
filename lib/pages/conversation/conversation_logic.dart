@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:flutter_openim_sdk/flutter_openim_sdk.dart';
 import 'package:get/get.dart';
+import 'package:openim/pages/contacts/contacts_logic.dart';
 import 'package:openim_common/openim_common.dart';
 import 'package:pull_to_refresh_new/pull_to_refresh.dart';
 
@@ -115,6 +116,11 @@ class ConversationLogic extends GetxController {
   }
 
   String? getPrefixTag(ConversationInfo info) {
+    if (info.groupAtType == GroupAtType.atMe ||
+        info.groupAtType == GroupAtType.atAll ||
+        info.groupAtType == GroupAtType.atAllAtMe) {
+      return '[${StrRes.someoneMentionYou}]';
+    }
     if (info.groupAtType == GroupAtType.groupNotification) {
       return '[${StrRes.groupAc}]';
     }
@@ -122,14 +128,27 @@ class ConversationLogic extends GetxController {
     return null;
   }
 
+  String _extractDraftText(ConversationInfo info) {
+    final raw = info.draftText ?? '';
+    if (raw.isEmpty) return '';
+    try {
+      final map = json.decode(raw);
+      if (map is Map && map['text'] != null) {
+        return map['text'].toString();
+      }
+    } catch (_) {}
+    return raw;
+  }
+
+  bool hasDraft(ConversationInfo info) {
+    return _extractDraftText(info).trim().isNotEmpty;
+  }
+
   String getContent(ConversationInfo info) {
     try {
-      if (null != info.draftText && '' != info.draftText) {
-        var map = json.decode(info.draftText!);
-        String text = map['text'];
-        if (text.isNotEmpty) {
-          return text;
-        }
+      final draft = _extractDraftText(info);
+      if (draft.trim().isNotEmpty) {
+        return draft;
       }
 
       if (null == info.latestMsg) return "";
@@ -162,11 +181,54 @@ class ConversationLogic extends GetxController {
   }
 
   String getTime(ConversationInfo info) {
-    return IMUtils.getChatTimeline(info.latestMsgSendTime!);
+    final ts = info.latestMsgSendTime;
+    if (ts == null || ts <= 0) return '';
+    return IMUtils.getChatTimeline(ts);
   }
 
   int getUnreadCount(ConversationInfo info) {
     return info.unreadCount;
+  }
+
+  bool isNotDisturb(ConversationInfo info) {
+    return (info.recvMsgOpt ?? 0) != 0;
+  }
+
+  Future<void> togglePinConversation(ConversationInfo info) async {
+    final nextPinned = info.isPinned != true;
+    await LoadingView.singleton.wrap(
+      asyncFunction: () => OpenIM.iMManager.conversationManager.pinConversation(
+        conversationID: info.conversationID,
+        isPinned: nextPinned,
+      ),
+    );
+  }
+
+  Future<void> toggleNotDisturbConversation(ConversationInfo info) async {
+    final nextOpt = isNotDisturb(info) ? ReceiveMessageOpt.receive : ReceiveMessageOpt.notNotify;
+    await LoadingView.singleton.wrap(
+      asyncFunction: () => OpenIM.iMManager.conversationManager.setConversation(
+        info.conversationID,
+        ConversationReq(recvMsgOpt: nextOpt),
+      ),
+    );
+  }
+
+  Future<void> markConversationAsRead(ConversationInfo info) async {
+    await LoadingView.singleton.wrap(
+      asyncFunction: () => OpenIM.iMManager.conversationManager.markConversationMessageAsRead(
+        conversationID: info.conversationID,
+      ),
+    );
+  }
+
+  Future<void> deleteConversation(ConversationInfo info) async {
+    await LoadingView.singleton.wrap(
+      asyncFunction: () => OpenIM.iMManager.conversationManager.deleteConversationAndDeleteAllMsg(
+        conversationID: info.conversationID,
+      ),
+    );
+    list.removeWhere((e) => e.conversationID == info.conversationID);
   }
 
   bool existUnreadMsg(ConversationInfo info) {
@@ -323,6 +385,11 @@ class ConversationLogic extends GetxController {
   createGroup() => AppNavigator.startCreateGroup(defaultCheckedList: [OpenIM.iMManager.userInfo]);
 
   addGroup() => AppNavigator.startAddContactsBySearch(searchType: SearchType.group);
+
+  void scanQrcode() {
+    Get.find<ContactsLogic>();
+    Get.to(() => const ScanQrcodePage());
+  }
 
   void globalSearch() => AppNavigator.startGlobalSearch();
 }

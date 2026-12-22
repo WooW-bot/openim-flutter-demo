@@ -36,6 +36,22 @@ class UserProfilePanelPage extends StatelessWidget {
                   children: [
                     _buildBaseInfoView(),
                     if (logic.isGroupMemberPage) _buildEnterGroupMethodView(),
+                    if (logic.isGroupMemberPage && logic.iAmOwner.value && !logic.isMyself)
+                      _buildItemView(
+                        label: StrRes.setAsAdmin,
+                        showSwitchButton: true,
+                        switchOn: logic.hasAdminPermission.value,
+                        onChanged: logic.toggleSetAdmin,
+                        addMargin: true,
+                      ),
+                    if (logic.isGroupMemberPage && logic.iHasMutePermissions.value && !logic.isMyself)
+                      _buildItemView(
+                        label: StrRes.setMute,
+                        value: logic.mutedTime.value.isNotEmpty ? logic.mutedTime.value : null,
+                        showRightArrow: true,
+                        onTap: logic.setMemberMute,
+                        addMargin: true,
+                      ),
                     if (logic.isFriendship ||
                         logic.isMyself ||
                         logic.isGroupMemberPage && !logic.notAllowLookGroupMemberProfiles.value)

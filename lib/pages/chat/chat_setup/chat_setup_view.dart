@@ -20,6 +20,28 @@ class ChatSetupPage extends StatelessWidget {
         child: Obx(() => Column(
               children: [
                 _buildBaseInfoView(),
+                _buildItemView(
+                  text: StrRes.topChat,
+                  switchOn: logic.isPinned,
+                  showSwitchButton: true,
+                  isTopRadius: true,
+                  onChanged: (_) => logic.toggleTopContacts(),
+                ),
+                _buildItemView(
+                  text: StrRes.messageNotDisturb,
+                  switchOn: logic.isNotDisturb,
+                  showSwitchButton: true,
+                  isBottomRadius: true,
+                  onChanged: (_) => logic.toggleNotDisturb(),
+                ),
+                10.verticalSpace,
+                _buildItemView(
+                  text: StrRes.clearChatHistory,
+                  textStyle: Styles.ts_FF381F_17sp,
+                  isTopRadius: true,
+                  isBottomRadius: true,
+                  onTap: logic.clearChatHistory,
+                ),
               ],
             )),
       ),

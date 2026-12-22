@@ -25,6 +25,14 @@ class ChatPage extends StatelessWidget {
         showRightNickname: !logic.isSingleChat,
         onFailedToResend: () => logic.failedResend(message),
         onClickItemView: () => logic.parseClickEvent(message),
+        canRevoke: () => logic.canRevokeMsg(message),
+        onRevoke: () => logic.revokeMsg(message),
+        onCopy: () => logic.copyMsg(message),
+        onReply: () => logic.onReply(message),
+        onDelete: () => logic.deleteMsg(message),
+        onReEdit: logic.revokedTextMap.containsKey(message.clientMsgID)
+            ? () => logic.reEditRevokedMsg(message)
+            : null,
         visibilityChange: (msg, visible) {
           logic.markMessageAsRead(message, visible);
         },
@@ -73,6 +81,10 @@ class ChatPage extends StatelessWidget {
     return GestureDetector(
       onTap: () async {
         try {
+          if (message.isVideoType) {
+            await Get.to(() => ChatVideoPlayerPage(message: message));
+            return;
+          }
           IMUtils.previewMediaFile(
               context: context,
               message: message,
@@ -101,7 +113,10 @@ class ChatPage extends StatelessWidget {
     final isOutgoing = message.sendID == OpenIM.iMManager.userID;
 
     if (message.isVideoType) {
-      return const SizedBox();
+      return ChatVideoView(
+        isISend: isOutgoing,
+        message: message,
+      );
     } else {
       return ChatPictureView(
         isISend: isOutgoing,
@@ -154,7 +169,7 @@ class ChatPage extends StatelessWidget {
         return Scaffold(
             backgroundColor: Styles.c_F0F2F6,
             appBar: TitleBar.chat(
-              title: logic.nickname.value,
+              title: logic.isTyping.value ? StrRes.typing : logic.nickname.value,
               member: logic.memberStr,
               onCloseMultiModel: logic.exit,
               onClickMoreBtn: logic.chatSetup,
@@ -171,14 +186,24 @@ class ChatPage extends StatelessWidget {
                   controller: logic.inputCtrl,
                   focusNode: logic.focusNode,
                   isNotInGroup: logic.isInvalidGroup,
+                  enabled: !logic.isMuted,
+                  hintText: logic.muteHintText,
                   directionalText: logic.directionalText(),
                   onCloseDirectional: logic.onClearDirectional,
+                  quoteContent: logic.quoteContent,
+                  onClearQuote: logic.clearQuote,
                   onSend: (v) => logic.sendTextMsg(),
                   toolbox: ChatToolBox(
                     onTapAlbum: logic.onTapAlbum,
+                    onTapCamera: logic.onTapCamera,
+                    onTapFile: logic.onTapFile,
+                    onTapLocation: logic.onTapLocation,
+                    onTapCard: logic.onTapCard,
                     onTapCall: logic.isGroupChat ? null : logic.call,
                   ),
-                  voiceRecordBar: const SizedBox(),
+                  voiceRecordBar: ChatVoiceRecordBar(
+                    onFinished: logic.sendVoice,
+                  ),
                 ),
                 child: ChatListView(
                   onTouch: () => logic.closeToolbox(),

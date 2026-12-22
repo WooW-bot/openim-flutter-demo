@@ -33,9 +33,14 @@ class AppController extends GetxController with UpgradeManger {
 
   RTCBridge? get rtcBridge => PackageBridge.rtcBridge;
 
+  bool get _isSyncing {
+    if (!Get.isRegistered<IMController>()) return false;
+    final st = Get.find<IMController>().imSdkStatusSubject.values.lastOrNull?.status;
+    return st == IMSdkStatus.syncStart || st == IMSdkStatus.syncProgress;
+  }
+
   bool get shouldMuted =>
-      rtcBridge?.hasConnection == true ||
-      Get.find<IMController>().imSdkStatusSubject.values.last.status != IMSdkStatus.syncEnded;
+      rtcBridge?.hasConnection == true || _isSyncing;
 
   final _ring = 'assets/audio/message_ring.wav';
   final _audioPlayer = AudioPlayer();
@@ -102,7 +107,7 @@ class AppController extends GetxController with UpgradeManger {
   }
 
   Future<void> promptSoundOrNotification(int seq) async {
-    if (Get.find<IMController>().imSdkStatusSubject.values.lastOrNull?.status != IMSdkStatus.syncEnded) {
+    if (_isSyncing) {
       return;
     }
     if (!isRunningBackground) {
@@ -213,22 +218,26 @@ class AppController extends GetxController with UpgradeManger {
     bool isAllowBeep = true;
     if (isRegistered) {
       var logic = Get.find<IMController>();
-      isAllowVibration = logic.userInfo.value.allowVibration == 1;
-      isAllowBeep = logic.userInfo.value.allowBeep == 1;
+      isAllowVibration = (logic.userInfo.value.allowVibration ?? 1) == 1;
+      isAllowBeep = (logic.userInfo.value.allowBeep ?? 1) == 1;
     }
 
-    RingerModeStatus ringerStatus = await SoundMode.ringerModeStatus;
+    RingerModeStatus ringerStatus = RingerModeStatus.normal;
+    try {
+      ringerStatus = await SoundMode.ringerModeStatus;
+    } catch (_) {}
 
     Logger.print('System ringer status: $ringerStatus, user is allow beep: $isAllowBeep',
         fileName: 'app_controller.dart');
 
-    if (!_audioPlayer.playerState.playing &&
-        isAllowBeep &&
+    if (isAllowBeep &&
         (ringerStatus == RingerModeStatus.normal || ringerStatus == RingerModeStatus.unknown)) {
       await session.setActive(true);
-      _audioPlayer.setAsset(_ring, package: 'openim_common');
-      _audioPlayer.setLoopMode(LoopMode.off);
-      _audioPlayer.setVolume(1.0);
+      await _audioPlayer.stop();
+      await _audioPlayer.setAsset(_ring, package: 'openim_common');
+      await _audioPlayer.setLoopMode(LoopMode.off);
+      await _audioPlayer.setVolume(1.0);
+      await _audioPlayer.seek(Duration.zero);
       _audioPlayer.play();
     }
 

@@ -260,6 +260,7 @@ class ChatListView extends StatefulWidget {
 class _ChatListViewState extends State<ChatListView> {
   bool _scrollToBottomLoadMore = true;
   bool _scrollToTopLoadMore = true;
+  bool _isLoadingBottom = false;
 
   bool get _isBottom => widget.controller!.offset >= widget.controller!.position.maxScrollExtent;
 
@@ -290,11 +291,15 @@ class _ChatListViewState extends State<ChatListView> {
 
   void _onScrollToBottomLoadMore() {
     widget.onScrollToBottom?.call();
+    if (_isLoadingBottom || !_scrollToBottomLoadMore) return;
+    _isLoadingBottom = true;
     widget.onScrollToBottomLoad?.call().then((hasMore) {
       if (!mounted) return;
       setState(() {
         _scrollToBottomLoadMore = hasMore;
       });
+    }).whenComplete(() {
+      _isLoadingBottom = false;
     });
   }
 

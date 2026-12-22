@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:collection/collection.dart';
 import 'package:common_utils/common_utils.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_openim_sdk/flutter_openim_sdk.dart';
@@ -14,6 +15,7 @@ import 'package:pull_to_refresh_new/pull_to_refresh.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:sprintf/sprintf.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:video_compress/video_compress.dart';
 import 'package:wechat_assets_picker/wechat_assets_picker.dart';
 import 'package:wechat_camera_picker/wechat_camera_picker.dart';
 import 'package:openim_live/openim_live.dart';
@@ -46,6 +48,8 @@ class ChatLogic extends SuperController {
   final nickname = ''.obs;
   final faceUrl = ''.obs;
   Timer? _debounce;
+  Timer? _typingTimeoutTimer;
+  final isTyping = false.obs;
   final messageList = <Message>[].obs;
   final tempMessages = <Message>[];
   final scaleFactor = Config.textScaleFactor.obs;
@@ -58,6 +62,8 @@ class ChatLogic extends SuperController {
   List<GroupMembersInfo> ownerAndAdmin = [];
 
   final isInGroup = true.obs;
+  final isGroupMuted = false.obs;
+  final isMemberMuted = false.obs;
   final memberCount = 0.obs;
   final privateMessageList = <Message>[];
   final isInBlacklist = false.obs;
@@ -156,6 +162,7 @@ class ChatLogic extends SuperController {
     searchMessage = arguments['searchMessage'];
     nickname.value = conversationInfo.showName ?? '';
     faceUrl.value = conversationInfo.faceURL ?? '';
+    _restoreDraftText(arguments['draftText'] ?? conversationInfo.draftText);
     _initChatConfig();
     _setSdkSyncDataListener();
 
@@ -170,7 +177,21 @@ class ChatLogic extends SuperController {
     imLogic.onRecvNewMessage = (Message message) async {
       if (isCurrentChat(message)) {
         if (message.contentType == MessageType.typing) {
+          if (isSingleChat) {
+            final typing = message.typingElem?.msgTips == 'typing';
+            isTyping.value = typing;
+            _typingTimeoutTimer?.cancel();
+            if (typing) {
+              _typingTimeoutTimer = Timer(const Duration(seconds: 5), () {
+                isTyping.value = false;
+              });
+            }
+          }
         } else {
+          if (isTyping.value) {
+            isTyping.value = false;
+            _typingTimeoutTimer?.cancel();
+          }
           if (!messageList.contains(message) && !scrollingCacheMessageList.contains(message)) {
             _isReceivedMessageWhenSyncing = true;
             if (scrollController.offset != 0) {
@@ -198,6 +219,23 @@ class ChatLogic extends SuperController {
         }
         messageList.refresh();
       } catch (e) {}
+    };
+
+    imLogic.onRecvMessageRevoked = (RevokedInfo info) {
+      var changed = false;
+      for (final m in messageList) {
+        if (m.clientMsgID == info.clientMsgID) {
+          m.contentType = MessageType.revokeMessageNotification;
+          m.notificationElem = NotificationElem(
+            detail: json.encode(info.toJson()),
+          );
+          changed = true;
+          break;
+        }
+      }
+      if (changed) {
+        messageList.refresh();
+      }
     };
 
     joinedGroupAddedSub = imLogic.joinedGroupAddedSubject.listen((event) {
@@ -233,7 +271,7 @@ class ChatLogic extends SuperController {
         if (info.userID == OpenIM.iMManager.userID) {
           groupMemberRoleLevel.value = info.roleLevel ?? GroupRoleLevel.member;
           groupMembersInfo = info;
-          ();
+          isMemberMuted.value = (info.muteEndTime ?? 0) > DateTime.now().millisecondsSinceEpoch;
         }
         _putMemberInfo([info]);
 
@@ -275,6 +313,7 @@ class ChatLogic extends SuperController {
         nickname.value = value.groupName ?? '';
         faceUrl.value = value.faceURL ?? '';
         memberCount.value = value.memberCount ?? 0;
+        isGroupMuted.value = value.status == GroupStatus.muted;
       }
     });
 
@@ -306,6 +345,7 @@ class ChatLogic extends SuperController {
     });
 
     inputCtrl.addListener(() {
+      _handleAtInput();
       sendTypingMsg(focus: true);
       if (_debounce?.isActive ?? false) _debounce?.cancel();
 
@@ -340,12 +380,114 @@ class ChatLogic extends SuperController {
     messageList.refresh();
   }
 
+  final quoteMsg = Rxn<Message>();
+  final atUserMap = <String, String>{};
+  String _lastInputText = '';
+  bool _isSelectingAt = false;
+
+  Future<void> _handleAtInput() async {
+    final text = inputCtrl.text;
+    final prev = _lastInputText;
+    _lastInputText = text;
+    if (!isGroupChat || _isSelectingAt || groupInfo == null) return;
+    if (text.length == prev.length + 1) {
+      final sel = inputCtrl.selection;
+      final cursor = sel.isValid ? sel.baseOffset : text.length;
+      if (cursor > 0 && cursor <= text.length && text[cursor - 1] == '@') {
+        _isSelectingAt = true;
+        try {
+          final result = await AppNavigator.startGroupMemberList(
+            groupInfo: groupInfo!,
+            opType: GroupMemberOpType.at,
+          );
+          if (result is List<GroupMembersInfo> && result.isNotEmpty) {
+            final mentions = <String>[];
+            for (final m in result) {
+              final uid = m.userID;
+              if (uid == null || uid.isEmpty) continue;
+              final name = (uid == OpenIM.iMManager.conversationManager.atAllTag)
+                  ? StrRes.everyone
+                  : (m.nickname?.isNotEmpty == true ? m.nickname! : uid);
+              atUserMap[uid] = name;
+              mentions.add('@$name ');
+            }
+            if (mentions.isNotEmpty) {
+              final current = inputCtrl.text;
+              final insertStr = mentions.join();
+              final atPos = (cursor - 1).clamp(0, current.length);
+              final updated = current.replaceRange(atPos, cursor.clamp(atPos, current.length), insertStr);
+              _lastInputText = updated;
+              inputCtrl.value = TextEditingValue(
+                text: updated,
+                selection: TextSelection.collapsed(offset: atPos + insertStr.length),
+              );
+            }
+          }
+        } finally {
+          _isSelectingAt = false;
+        }
+      }
+    }
+  }
+
+  String? get quoteContent {
+    final msg = quoteMsg.value;
+    if (msg == null) return null;
+    final sender = (msg.senderNickname ?? '').trim();
+    final summary = IMUtils.parseMsg(msg);
+    return sender.isNotEmpty ? '$sender: $summary' : summary;
+  }
+
+  void onReply(Message message) {
+    quoteMsg.value = message;
+    focusNode.requestFocus();
+  }
+
+  void clearQuote() {
+    quoteMsg.value = null;
+  }
+
   void sendTextMsg() async {
     var content = IMUtils.safeTrim(inputCtrl.text);
     if (content.isEmpty) return;
-    Message message = await OpenIM.iMManager.messageManager.createTextMessage(
-      text: content,
-    );
+    final quoted = quoteMsg.value;
+    final Message message;
+    if (isGroupChat && atUserMap.isNotEmpty) {
+      var atText = content;
+      final atUserIDList = <String>[];
+      final atUsersInfo = <AtUserInfo>[];
+      atUserMap.forEach((uid, name) {
+        final mention = '@$name';
+        if (atText.contains(mention)) {
+          atText = atText.replaceAll(mention, '@$uid');
+          atUserIDList.add(uid);
+          atUsersInfo.add(AtUserInfo(atUserID: uid, groupNickname: name));
+        }
+      });
+      atUserMap.clear();
+      if (atUserIDList.isNotEmpty) {
+        message = await OpenIM.iMManager.messageManager.createTextAtMessage(
+          text: atText,
+          atUserIDList: atUserIDList,
+          atUserInfoList: atUsersInfo,
+          quoteMessage: quoted,
+        );
+        quoteMsg.value = null;
+        _sendMessage(message);
+        return;
+      }
+    }
+    if (quoted != null) {
+      message = await OpenIM.iMManager.messageManager.createQuoteMessage(
+        text: content,
+        quoteMsg: quoted,
+      );
+      quoteMsg.value = null;
+    } else {
+      message = await OpenIM.iMManager.messageManager.createTextMessage(
+        text: content,
+      );
+    }
 
     _sendMessage(message);
   }
@@ -459,6 +601,7 @@ class ChatLogic extends SuperController {
   void _sendSucceeded(Message oldMsg, Message newMsg) {
     Logger.print('message send success----');
     oldMsg.update(newMsg);
+    messageList.refresh();
     sendStatusSub.addSafely(MsgStreamEv<bool>(
       id: oldMsg.clientMsgID!,
       value: true,
@@ -517,7 +660,9 @@ class ChatLogic extends SuperController {
   }
 
   void _reset(Message message) {
-    if (message.contentType == MessageType.text) {
+    if (message.contentType == MessageType.text ||
+        message.contentType == MessageType.quote ||
+        message.contentType == MessageType.atText) {
       inputCtrl.clear();
     }
   }
@@ -568,6 +713,7 @@ class ChatLogic extends SuperController {
   void onTapAlbum() async {
     final List<AssetEntity>? assets = await AssetPicker.pickAssets(Get.context!,
         pickerConfig: AssetPickerConfig(
+            requestType: RequestType.common,
             sortPathsByModifiedDate: true,
             filterOptions: PMFilter.defaultValue(containsPathModified: true),
             selectPredicate: (_, entity, isSelected) async {
@@ -600,6 +746,93 @@ class ChatLogic extends SuperController {
     }
   }
 
+  void onTapCamera() async {
+    final AssetEntity? entity = await CameraPicker.pickFromCamera(
+      Get.context!,
+      pickerConfig: const CameraPickerConfig(
+        enableRecording: true,
+        maximumRecordingDuration: Duration(seconds: 60),
+      ),
+    );
+    await _handleAssets(entity);
+  }
+
+  Future<void> sendVideo({
+    required String path,
+    int duration = 0,
+  }) async {
+    var finalDuration = duration;
+    if (finalDuration <= 0) {
+      try {
+        final info = await VideoCompress.getMediaInfo(path);
+        finalDuration = ((info.duration ?? 0) / 1000).round();
+      } catch (_) {}
+    }
+    if (finalDuration <= 0) finalDuration = 1;
+
+    final thumbFile = await VideoCompress.getFileThumbnail(path, quality: 75);
+    final ext = path.contains('.') ? path.split('.').last.toLowerCase() : 'mp4';
+    final message =
+        await OpenIM.iMManager.messageManager.createVideoMessageFromFullPath(
+      videoPath: path,
+      videoType: ext,
+      duration: finalDuration,
+      snapshotPath: thumbFile.path,
+    );
+    _sendMessage(message);
+  }
+
+  void onTapFile() async {
+    final result = await FilePicker.platform.pickFiles(allowMultiple: true);
+    final files = result?.files;
+    if (files == null || files.isEmpty) return;
+    for (final file in files) {
+      final path = file.path;
+      if (path == null || path.isEmpty) continue;
+      final message = await OpenIM.iMManager.messageManager.createFileMessageFromFullPath(
+        filePath: path,
+        fileName: file.name,
+      );
+      _sendMessage(message);
+    }
+  }
+
+  Future<void> sendVoice(int duration, String path) async {
+    final message =
+        await OpenIM.iMManager.messageManager.createSoundMessageFromFullPath(
+      soundPath: path,
+      duration: duration,
+    );
+    _sendMessage(message);
+  }
+
+  void onTapLocation() async {
+    final result = await Get.to<LocationPickerResult>(
+      () => const LocationPickerView(),
+    );
+    if (result == null) return;
+    final message = await OpenIM.iMManager.messageManager.createLocationMessage(
+      latitude: result.latitude,
+      longitude: result.longitude,
+      description: result.description,
+    );
+    _sendMessage(message);
+  }
+
+  void onTapCard() async {
+    final result = await AppNavigator.startSelectContacts(
+      action: SelAction.carte,
+    );
+    if (result is UserInfo && result.userID != null) {
+      final message = await OpenIM.iMManager.messageManager.createCardMessage(
+        userID: result.userID!,
+        nickname: result.nickname ?? result.userID!,
+        faceURL: result.faceURL,
+      );
+      _sendMessage(message);
+    }
+  }
+
   Future<bool> allowSendImageType(AssetEntity entity) async {
     final mimeType = await entity.mimeTypeAsync;
 
@@ -616,6 +849,9 @@ class ChatLogic extends SuperController {
       switch (asset.type) {
         case AssetType.image:
           await sendPicture(path: path, sendNow: sendNow);
+          break;
+        case AssetType.video:
+          await sendVideo(path: path, duration: asset.duration);
           break;
         default:
           break;
@@ -663,6 +899,75 @@ class ChatLogic extends SuperController {
 
   void onClearDirectional() {
     directionalUsers.clear();
+  }
+
+  final Map<String, String> revokedTextMap = {};
+
+  bool canRevokeMsg(Message message) {
+    if (message.sendID != OpenIM.iMManager.userID) return false;
+    if (message.status != MessageStatus.succeeded) return false;
+    if ((message.clientMsgID ?? '').isEmpty) return false;
+    final sendTime = message.sendTime ?? 0;
+    return DateTime.now().millisecondsSinceEpoch - sendTime <= 2 * 60 * 1000;
+  }
+
+  Future<void> revokeMsg(Message message) async {
+    final msgId = message.clientMsgID;
+    if (msgId == null || msgId.isEmpty) return;
+    if (message.isTextType && (message.textElem?.content ?? '').isNotEmpty) {
+      revokedTextMap[msgId] = message.textElem!.content!;
+    }
+    try {
+      await OpenIM.iMManager.messageManager.revokeMessage(
+        conversationID: conversationInfo.conversationID,
+        clientMsgID: msgId,
+      );
+      message.contentType = MessageType.revokeMessageNotification;
+      message.notificationElem = NotificationElem(
+        detail: json.encode({
+          'revokerID': OpenIM.iMManager.userID,
+          'revokerNickname': senderName,
+        }),
+      );
+      messageList.refresh();
+    } catch (e) {
+      revokedTextMap.remove(msgId);
+      Logger.print('revokeMsg error: $e');
+    }
+  }
+
+  void copyMsg(Message message) {
+    final text =
+        copyTextMap[message.clientMsgID] ?? message.textElem?.content ?? '';
+    if (text.isNotEmpty) {
+      Clipboard.setData(ClipboardData(text: text));
+      IMViews.showToast(StrRes.copySuccessfully);
+    }
+  }
+
+  Future<void> deleteMsg(Message message) async {
+    final msgId = message.clientMsgID;
+    if (msgId == null || msgId.isEmpty) return;
+    try {
+      await OpenIM.iMManager.messageManager.deleteMessageFromLocalAndSvr(
+        conversationID: conversationInfo.conversationID,
+        clientMsgID: msgId,
+      );
+      messageList.remove(message);
+    } catch (e) {
+      Logger.print('deleteMsg error: $e');
+    }
+  }
+
+  void reEditRevokedMsg(Message message) {
+    final text = revokedTextMap.remove(message.clientMsgID);
+    if (text != null && text.isNotEmpty) {
+      inputCtrl.text = text;
+      inputCtrl.selection = TextSelection.fromPosition(
+        TextPosition(offset: text.length),
+      );
+      focusNode.requestFocus();
+    }
   }
 
   void parseClickEvent(Message msg) async {
@@ -744,9 +1049,37 @@ class ChatLogic extends SuperController {
 
   ValueKey itemKey(Message message) => ValueKey(message.clientMsgID!);
 
+  void _restoreDraftText(dynamic rawDraft) {
+    final raw = (rawDraft ?? '').toString();
+    if (raw.isEmpty) return;
+    var text = raw;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map && decoded['text'] != null) {
+        text = decoded['text'].toString();
+      }
+    } catch (_) {}
+    if (text.isNotEmpty) {
+      inputCtrl.text = text;
+      inputCtrl.selection = TextSelection.collapsed(offset: text.length);
+    }
+  }
+
+  void _saveDraftText() {
+    final text = inputCtrl.text;
+    final payload = text.trim().isEmpty ? '' : jsonEncode({'text': text});
+    OpenIM.iMManager.conversationManager.setConversationDraft(
+      conversationID: conversationInfo.conversationID,
+      draftText: payload,
+    );
+  }
+
   @override
   void onClose() {
+    VoicePlayerManager.instance.stop();
+    imLogic.onRecvMessageRevoked = null;
     sendTypingMsg();
+    _saveDraftText();
     _clearUnreadCount();
     inputCtrl.dispose();
     focusNode.dispose();
@@ -765,6 +1098,7 @@ class ChatLogic extends SuperController {
     connectionSub.cancel();
 
     _debounce?.cancel();
+    _typingTimeoutTimer?.cancel();
     super.onClose();
   }
 
@@ -814,18 +1148,31 @@ class ChatLogic extends SuperController {
     }
   }
 
+  bool _isInsufficientPermissionsError(Object e) {
+    return e is PlatformException && int.tryParse(e.code) == SDKErrorCode.insufficientPermissions;
+  }
+
   Future _queryMyGroupMemberInfo() async {
     if (!isGroupChat) {
       return;
     }
-    var list = await OpenIM.iMManager.groupManager.getGroupMembersInfo(
-      groupID: groupID!,
-      userIDList: [OpenIM.iMManager.userID],
-    );
-    groupMembersInfo = list.firstOrNull;
-    groupMemberRoleLevel.value = groupMembersInfo?.roleLevel ?? GroupRoleLevel.member;
-    if (null != groupMembersInfo) {
-      memberUpdateInfoMap[OpenIM.iMManager.userID] = groupMembersInfo!;
+    try {
+      var list = await OpenIM.iMManager.groupManager.getGroupMembersInfo(
+        groupID: groupID!,
+        userIDList: [OpenIM.iMManager.userID],
+      );
+      groupMembersInfo = list.firstOrNull;
+      groupMemberRoleLevel.value = groupMembersInfo?.roleLevel ?? GroupRoleLevel.member;
+      isMemberMuted.value = (groupMembersInfo?.muteEndTime ?? 0) > DateTime.now().millisecondsSinceEpoch;
+      if (null != groupMembersInfo) {
+        memberUpdateInfoMap[OpenIM.iMManager.userID] = groupMembersInfo!;
+      }
+    } catch (e) {
+      if (_isInsufficientPermissionsError(e)) {
+        isInGroup.value = false;
+        return;
+      }
+      rethrow;
     }
 
     return;
@@ -833,7 +1180,15 @@ class ChatLogic extends SuperController {
 
   Future _queryOwnerAndAdmin() async {
     if (isGroupChat) {
-      ownerAndAdmin = await OpenIM.iMManager.groupManager.getGroupMemberList(groupID: groupID!, filter: 5, count: 20);
+      try {
+        ownerAndAdmin = await OpenIM.iMManager.groupManager.getGroupMemberList(groupID: groupID!, filter: 5, count: 20);
+      } catch (e) {
+        if (_isInsufficientPermissionsError(e)) {
+          isInGroup.value = false;
+          return;
+        }
+        rethrow;
+      }
     }
     return;
   }
@@ -861,6 +1216,7 @@ class ChatLogic extends SuperController {
     );
     groupInfo = list.firstOrNull;
     groupOwnerID = groupInfo?.ownerUserID;
+    isGroupMuted.value = groupInfo?.status == GroupStatus.muted;
     if (null != groupInfo?.memberCount) {
       memberCount.value = groupInfo!.memberCount!;
     }
@@ -903,6 +1259,14 @@ class ChatLogic extends SuperController {
   }
 
   bool get isInvalidGroup => !isInGroup.value && isGroupChat;
+
+  bool get isMuted =>
+      isGroupChat &&
+      ((isGroupMuted.value && groupMemberRoleLevel.value == GroupRoleLevel.member) ||
+          isMemberMuted.value);
+
+  String? get muteHintText =>
+      !isMuted ? null : (isMemberMuted.value ? StrRes.youMuted : StrRes.groupMuted);
 
   void _resetGroupAtType() {
     if (conversationInfo.groupAtType != GroupAtType.atNormal) {
@@ -1020,14 +1384,53 @@ class ChatLogic extends SuperController {
       _isFirstLoad = false;
       // remove the message that has been timed down
       messageList.assignAll(list);
-      scrollBottom();
+      var hasMore = result.isEnd != true;
+      final targetMsg = searchMessage;
+      if (targetMsg != null) {
+        searchMessage = null;
+        var pages = 0;
+        const maxSearchJumpPages = 20;
+        while (hasMore &&
+            pages < maxSearchJumpPages &&
+            !messageList.any((m) => m.clientMsgID == targetMsg.clientMsgID)) {
+          final older = await _fetchHistoryMessages();
+          final olderList = older.messageList;
+          if (olderList == null || olderList.isEmpty) {
+            hasMore = false;
+            break;
+          }
+          messageList.insertAll(0, olderList);
+          hasMore = older.isEnd != true;
+          pages++;
+        }
+        final targetIdx = messageList.indexWhere((m) => m.clientMsgID == targetMsg.clientMsgID);
+        if (targetIdx >= 0) {
+          _scrollToMessageIndex(targetIdx);
+        } else {
+          scrollBottom();
+        }
+      } else {
+        scrollBottom();
+      }
 
       _getGroupInfoAfterLoadMessage();
+      return hasMore;
     } else {
       messageList.insertAll(0, list);
     }
 
     return result.isEnd != true;
+  }
+
+  void _scrollToMessageIndex(int targetIdx) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!scrollController.hasClients) return;
+      final maxScroll = scrollController.position.maxScrollExtent;
+      if (maxScroll <= 0 || messageList.length <= 1) return;
+      final reverseIdx = (messageList.length - 1 - targetIdx).clamp(0, messageList.length - 1);
+      final estimatedOffset = (reverseIdx / (messageList.length - 1)) * maxScroll;
+      scrollController.jumpTo(estimatedOffset.clamp(0.0, maxScroll));
+    });
   }
 
   Future<void> _loadHistoryForSyncEnd() async {

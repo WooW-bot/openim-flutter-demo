@@ -34,6 +34,12 @@ class AddContactsMethodPage extends StatelessWidget {
             text: StrRes.addGroup,
             hintText: StrRes.addGroupHint,
             onTap: logic.addGroup,
+          ),
+          _buildItemView(
+            icon: ImageRes.scanBlue,
+            text: StrRes.scan,
+            hintText: StrRes.scanHint,
+            onTap: logic.scanQrcode,
             underline: false,
           ),
         ],

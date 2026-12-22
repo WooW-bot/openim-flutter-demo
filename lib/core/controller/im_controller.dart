@@ -75,6 +75,10 @@ class IMController extends GetxController with IMCallback, OpenIMLive {
         onNewRecvMessageRevoked: recvMessageRevoked,
         onRecvOfflineNewMessage: recvOfflineMessage,
         onRecvOnlineOnlyMessage: (msg) {
+          if (msg.contentType == MessageType.typing) {
+            recvNewMessage(msg);
+            return;
+          }
           if (msg.isCustomType) {
             final data = msg.customElem!.data;
             final map = jsonDecode(data!);
@@ -163,6 +167,7 @@ class IMController extends GetxController with IMCallback, OpenIMLive {
   }
 
   Future login(String userID, String token) async {
+    resetSubjects();
     try {
       var user = await OpenIM.iMManager.login(
         userID: userID,
@@ -181,6 +186,7 @@ class IMController extends GetxController with IMCallback, OpenIMLive {
   }
 
   Future logout() {
+    resetSubjects();
     return OpenIM.iMManager.logout();
   }
 

@@ -22,6 +22,25 @@ class GroupSetupPage extends StatelessWidget {
               children: [
                 if (logic.isJoinedGroup.value) _buildBaseInfoView(),
                 if (logic.isJoinedGroup.value) _buildMemberView(),
+                if (logic.isJoinedGroup.value) 10.verticalSpace,
+                if (logic.isJoinedGroup.value)
+                  _buildItemView(
+                    text: StrRes.groupAc,
+                    value: logic.groupInfo.value.notification?.isNotEmpty == true
+                        ? logic.groupInfo.value.notification
+                        : null,
+                    showRightArrow: true,
+                    isTopRadius: true,
+                    isBottomRadius: false,
+                    onTap: logic.editGroupAnnouncement,
+                  ),
+                if (logic.isJoinedGroup.value)
+                  _buildItemView(
+                    text: StrRes.groupQrcode,
+                    showRightArrow: true,
+                    isBottomRadius: !logic.isOwner,
+                    onTap: logic.viewGroupQrcode,
+                  ),
                 if (logic.isOwner)
                   _buildItemView(
                     text: StrRes.groupManage,
@@ -29,6 +48,21 @@ class GroupSetupPage extends StatelessWidget {
                     isBottomRadius: true,
                     onTap: logic.groupManage,
                   ),
+                10.verticalSpace,
+                _buildItemView(
+                  text: StrRes.topChat,
+                  switchOn: logic.isPinned,
+                  showSwitchButton: true,
+                  isTopRadius: true,
+                  onChanged: (_) => logic.toggleTopContacts(),
+                ),
+                _buildItemView(
+                  text: StrRes.messageNotDisturb,
+                  switchOn: logic.isNotDisturb,
+                  showSwitchButton: true,
+                  isBottomRadius: true,
+                  onChanged: (_) => logic.toggleNotDisturb(),
+                ),
                 10.verticalSpace,
                 if (!logic.isOwner)
                   _buildItemView(
@@ -271,10 +305,13 @@ class GroupSetupPage extends StatelessWidget {
                     ..style = textStyle ?? Styles.ts_0C1C33_17sp
                     ..maxLines = 1),
               if (null != value)
-                value.toText
-                  ..style = Styles.ts_8E9AB0_14sp
-                  ..maxLines = 1
-                  ..overflow = TextOverflow.ellipsis,
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: 180.w),
+                  child: value.toText
+                    ..style = Styles.ts_8E9AB0_14sp
+                    ..maxLines = 1
+                    ..overflow = TextOverflow.ellipsis,
+                ),
               if (showSwitchButton)
                 CupertinoSwitch(
                   value: switchOn,

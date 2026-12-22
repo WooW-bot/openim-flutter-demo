@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_openim_sdk/flutter_openim_sdk.dart';
 import 'package:get/get.dart';
 import 'package:openim_common/openim_common.dart';
@@ -166,7 +167,35 @@ class GroupSetupLogic extends GetxController {
 
   bool get isAdmin => myGroupMembersInfo.value.roleLevel == GroupRoleLevel.admin;
 
-  bool get isNotDisturb => conversationInfo.value.recvMsgOpt != 0;
+  bool get isNotDisturb => (conversationInfo.value.recvMsgOpt ?? 0) != ReceiveMessageOpt.receive;
+
+  bool get isPinned => conversationInfo.value.isPinned == true;
+
+  Future<void> toggleTopContacts() async {
+    final nextPinned = !isPinned;
+    await LoadingView.singleton.wrap(
+      asyncFunction: () => OpenIM.iMManager.conversationManager.pinConversation(
+        conversationID: conversationID,
+        isPinned: nextPinned,
+      ),
+    );
+    conversationInfo.update((val) {
+      val?.isPinned = nextPinned;
+    });
+  }
+
+  Future<void> toggleNotDisturb() async {
+    final nextOpt = isNotDisturb ? ReceiveMessageOpt.receive : ReceiveMessageOpt.notNotify;
+    await LoadingView.singleton.wrap(
+      asyncFunction: () => OpenIM.iMManager.conversationManager.setConversation(
+        conversationID,
+        ConversationReq(recvMsgOpt: nextOpt),
+      ),
+    );
+    conversationInfo.update((val) {
+      val?.recvMsgOpt = nextOpt;
+    });
+  }
 
   bool get isOwner => groupInfo.value.ownerUserID == OpenIM.iMManager.userID;
 
@@ -187,12 +216,22 @@ class GroupSetupLogic extends GetxController {
     }
   }
 
+  bool _isInsufficientPermissionsError(Object e) {
+    return e is PlatformException && int.tryParse(e.code) == SDKErrorCode.insufficientPermissions;
+  }
+
   getGroupMembers() async {
-    var list = await OpenIM.iMManager.groupManager.getGroupMemberList(
-      groupID: groupInfo.value.groupID,
-      count: 10,
-    );
-    memberList.assignAll(list);
+    try {
+      var list = await OpenIM.iMManager.groupManager.getGroupMemberList(
+        groupID: groupInfo.value.groupID,
+        count: 10,
+      );
+      memberList.assignAll(list);
+    } catch (e) {
+      if (_isInsufficientPermissionsError(e)) {
+        isJoinedGroup.value = false;
+      }
+    }
   }
 
   getGroupInfo() async {
@@ -206,16 +245,24 @@ class GroupSetupLogic extends GetxController {
   }
 
   getMyGroupMemberInfo() async {
-    final list = await OpenIM.iMManager.groupManager.getGroupMembersInfo(
-      groupID: groupInfo.value.groupID,
-      userIDList: [OpenIM.iMManager.userID],
-    );
-    final info = list.firstOrNull;
-    if (null != info) {
-      myGroupMembersInfo.update((val) {
-        val?.nickname = info.nickname;
-        val?.roleLevel = info.roleLevel;
-      });
+    try {
+      final list = await OpenIM.iMManager.groupManager.getGroupMembersInfo(
+        groupID: groupInfo.value.groupID,
+        userIDList: [OpenIM.iMManager.userID],
+      );
+      final info = list.firstOrNull;
+      if (null != info) {
+        myGroupMembersInfo.update((val) {
+          val?.nickname = info.nickname;
+          val?.roleLevel = info.roleLevel;
+        });
+      } else {
+        isJoinedGroup.value = false;
+      }
+    } catch (e) {
+      if (_isInsufficientPermissionsError(e)) {
+        isJoinedGroup.value = false;
+      }
     }
   }
 
@@ -265,6 +312,63 @@ class GroupSetupLogic extends GetxController {
         faceUrl: faceUrl,
       );
 
+  void editGroupAnnouncement() {
+    final ctrl = TextEditingController(text: groupInfo.value.notification ?? '');
+    final canEdit = isOwnerOrAdmin;
+    Get.to(() => Scaffold(
+          appBar: TitleBar.back(
+            title: StrRes.groupAc,
+            right: canEdit
+                ? (StrRes.save.toText
+                  ..style = Styles.ts_0089FF_17sp
+                  ..onTap = () async {
+                    final text = ctrl.text.trim();
+                    await LoadingView.singleton.wrap(
+                      asyncFunction: () => _modifyGroupInfo(notification: text),
+                    );
+                    groupInfo.update((val) {
+                      val?.notification = text;
+                    });
+                    Get.back();
+                  })
+                : null,
+          ),
+          backgroundColor: Styles.c_F8F9FA,
+          body: Container(
+            margin: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Styles.c_FFFFFF,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: ctrl,
+                  readOnly: !canEdit,
+                  maxLines: 8,
+                  minLines: 4,
+                  maxLength: 300,
+                  style: Styles.ts_0C1C33_17sp,
+                  decoration: InputDecoration(
+                    hintText: canEdit ? StrRes.plsEnterGroupAc : StrRes.groupAcPermissionTips,
+                    hintStyle: Styles.ts_8E9AB0_14sp,
+                    border: InputBorder.none,
+                  ),
+                ),
+                if (!canEdit)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: StrRes.groupAcPermissionTips.toText..style = Styles.ts_8E9AB0_12sp,
+                  ),
+              ],
+            ),
+          ),
+        ));
+  }
+
   _modifyGroupInfo({
     String? groupName,
     String? notification,
@@ -289,10 +393,13 @@ class GroupSetupLogic extends GetxController {
         groupInfo: groupInfo.value,
       );
 
-  void _removeConversation() async {
+  Future<void> _removeConversation() async {
+    final cid = conversationInfo.value.conversationID;
     await OpenIM.iMManager.conversationManager.deleteConversationAndDeleteAllMsg(
-      conversationID: conversationInfo.value.conversationID,
+      conversationID: cid,
     );
+    conversationLogic.list.removeWhere((e) => e.conversationID == cid);
+    conversationLogic.imLogic.conversationChangedSubject.add(conversationLogic.list.toList());
   }
 
   void quitGroup() async {
@@ -321,7 +428,7 @@ class GroupSetupLogic extends GetxController {
         }
       }
     } else {
-      _removeConversation();
+      await _removeConversation();
     }
 
     AppNavigator.startBackMain();

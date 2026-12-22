@@ -47,6 +47,7 @@ class ChatInputBox extends StatefulWidget {
 
 class _ChatInputBoxState extends State<ChatInputBox> /*with TickerProviderStateMixin */ {
   bool _toolsVisible = false;
+  bool _emojiVisible = false;
   bool _leftKeyboardButton = false;
   bool _sendButtonVisible = false;
 
@@ -62,6 +63,7 @@ class _ChatInputBoxState extends State<ChatInputBox> /*with TickerProviderStateM
       if (widget.focusNode!.hasFocus) {
         setState(() {
           _toolsVisible = false;
+          _emojiVisible = false;
           _leftKeyboardButton = false;
         });
       }
@@ -71,6 +73,7 @@ class _ChatInputBoxState extends State<ChatInputBox> /*with TickerProviderStateM
       if (!mounted) return;
       setState(() {
         _toolsVisible = false;
+        _emojiVisible = false;
       });
     });
 
@@ -101,6 +104,12 @@ class _ChatInputBoxState extends State<ChatInputBox> /*with TickerProviderStateM
                 child: Row(
                   children: [
                     12.horizontalSpace,
+                    (_leftKeyboardButton ? ImageRes.openKeyboard : ImageRes.openVoice).toImage
+                      ..width = 32.w
+                      ..height = 32.h
+                      ..opacity = _opacity
+                      ..onTap = toggleLeftVoice,
+                    8.horizontalSpace,
                     Expanded(
                       child: Stack(
                         children: [
@@ -116,6 +125,12 @@ class _ChatInputBoxState extends State<ChatInputBox> /*with TickerProviderStateM
                       ),
                     ),
                     12.horizontalSpace,
+                    (_emojiVisible ? ImageRes.openKeyboard : ImageRes.openEmoji).toImage
+                      ..width = 32.w
+                      ..height = 32.h
+                      ..opacity = _opacity
+                      ..onTap = toggleEmoji,
+                    8.horizontalSpace,
                     (_sendButtonVisible ? ImageRes.sendMessage : ImageRes.openToolbox).toImage
                       ..width = 32.w
                       ..height = 32.h
@@ -125,6 +140,11 @@ class _ChatInputBoxState extends State<ChatInputBox> /*with TickerProviderStateM
                   ],
                 ),
               ),
+              if (_showQuoteView)
+                _SubView(
+                  content: widget.quoteContent,
+                  onClose: widget.onClearQuote,
+                ),
               if (_showDirectionalView)
                 _SubView(
                   textSpan: widget.directionalText,
@@ -137,6 +157,15 @@ class _ChatInputBoxState extends State<ChatInputBox> /*with TickerProviderStateM
                 child: FadeInUp(
                   duration: const Duration(milliseconds: 200),
                   child: widget.toolbox,
+                ),
+              ),
+              Visibility(
+                visible: _emojiVisible,
+                child: FadeInUp(
+                  duration: const Duration(milliseconds: 200),
+                  child: ChatEmojiView(
+                    controller: widget.controller,
+                  ),
                 ),
               ),
             ],
@@ -171,8 +200,23 @@ class _ChatInputBoxState extends State<ChatInputBox> /*with TickerProviderStateM
     if (!widget.enabled) return;
     setState(() {
       _toolsVisible = !_toolsVisible;
+      _emojiVisible = false;
       _leftKeyboardButton = false;
       if (_toolsVisible) {
+        unfocus();
+      } else {
+        focus();
+      }
+    });
+  }
+
+  void toggleEmoji() {
+    if (!widget.enabled) return;
+    setState(() {
+      _emojiVisible = !_emojiVisible;
+      _toolsVisible = false;
+      _leftKeyboardButton = false;
+      if (_emojiVisible) {
         unfocus();
       } else {
         focus();
@@ -186,6 +230,20 @@ class _ChatInputBoxState extends State<ChatInputBox> /*with TickerProviderStateM
       _leftKeyboardButton = false;
       _toolsVisible = false;
       focus();
+    });
+  }
+
+  void toggleLeftVoice() {
+    if (!widget.enabled) return;
+    setState(() {
+      _leftKeyboardButton = !_leftKeyboardButton;
+      _toolsVisible = false;
+      _emojiVisible = false;
+      if (_leftKeyboardButton) {
+        unfocus();
+      } else {
+        focus();
+      }
     });
   }
 
@@ -242,11 +300,13 @@ class _SubView extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     if (content != null)
-                      Text(
-                        title!,
-                        style: Styles.ts_8E9AB0_14sp,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
+                      Expanded(
+                        child: Text(
+                          content!,
+                          style: Styles.ts_8E9AB0_14sp,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     if (textSpan != null)
                       Expanded(

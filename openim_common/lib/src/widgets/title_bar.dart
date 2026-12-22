@@ -61,6 +61,7 @@ class TitleBar extends StatelessWidget implements PreferredSizeWidget {
       Function()? onAddFriend,
       Function()? onAddGroup,
       Function()? onCreateGroup,
+      Function()? onScan,
       CustomPopupMenuController? popCtrl,
       this.left})
       : backgroundColor = null,
@@ -88,6 +89,12 @@ class TitleBar extends StatelessWidget implements PreferredSizeWidget {
                   icon: ImageRes.popMenuCreateGroup,
                   onTap: onCreateGroup,
                 ),
+                if (onScan != null)
+                  PopMenuInfo(
+                    text: StrRes.scan,
+                    icon: ImageRes.popMenuScan,
+                    onTap: onScan,
+                  ),
               ],
               child: ImageRes.addBlack.toImage
                 ..width = 28.w

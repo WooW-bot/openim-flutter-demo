@@ -93,6 +93,8 @@ class HomeLogic extends SuperController {
     imLogic.imSdkStatusPublishSubject.listen((value) {
       if (value.status == IMSdkStatus.syncStart) {
         _getRTCInvitationStart();
+      } else if (value.status == IMSdkStatus.syncEnded) {
+        _getUnreadMsgCount();
       }
     });
 

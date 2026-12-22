@@ -1,7 +1,9 @@
 import 'package:flutter_openim_sdk/flutter_openim_sdk.dart';
 import 'package:get/get.dart';
 import 'package:openim/pages/contacts/add_by_search/add_by_search_logic.dart';
+import 'package:openim/pages/contacts/contacts_logic.dart';
 import 'package:openim/routes/app_navigator.dart';
+import 'package:openim_common/openim_common.dart';
 
 class AddContactsMethodLogic extends GetxController {
   
@@ -13,4 +15,9 @@ class AddContactsMethodLogic extends GetxController {
 
   addGroup() =>
       AppNavigator.startAddContactsBySearch(searchType: SearchType.group);
+
+  void scanQrcode() {
+    Get.find<ContactsLogic>();
+    Get.to(() => const ScanQrcodePage());
+  }
 }

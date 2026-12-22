@@ -42,19 +42,29 @@ class _ChatPictureViewState extends State<ChatPictureView> {
 
     var w = picture?.sourcePicture?.width?.toDouble() ?? 1.0;
     var h = picture?.sourcePicture?.height?.toDouble() ?? 1.0;
+    if (w <= 0) w = 1.0;
+    if (h <= 0) h = 1.0;
 
-    if (pictureWidth > w) {
+    final maxW = pictureWidth;
+    final minSize = 56.w;
+    final maxH = 2 * (pictureWidth * 1.sh / 1.sw);
+
+    if (maxW > w) {
       _trulyWidth = w;
       _trulyHeight = h;
     } else {
-      _trulyWidth = pictureWidth;
+      _trulyWidth = maxW;
       _trulyHeight = _trulyWidth * h / w;
     }
 
-    final height = pictureWidth * 1.sh / 1.sw;
-
-    if (_trulyHeight > 2 * height) {
-      _trulyHeight = _trulyWidth;
+    if (_trulyHeight > maxH) {
+      _trulyHeight = maxH;
+    }
+    if (_trulyHeight < minSize) {
+      _trulyHeight = minSize;
+    }
+    if (_trulyWidth < minSize) {
+      _trulyWidth = minSize;
     }
 
     if (Platform.isIOS) {
@@ -109,7 +119,7 @@ class _ChatPictureViewState extends State<ChatPictureView> {
         url: url,
         height: _trulyHeight,
         width: _trulyWidth,
-        fit: BoxFit.fitWidth,
+        fit: BoxFit.cover,
       );
 
   Widget _buildPathPicture({required String path}) => Stack(
@@ -118,17 +128,23 @@ class _ChatPictureViewState extends State<ChatPictureView> {
             file: File(path),
             height: _trulyHeight,
             width: _trulyWidth,
-            fit: BoxFit.fitWidth,
+            fit: BoxFit.cover,
           ),
         ],
       );
 
   @override
   Widget build(BuildContext context) {
-    final child = ClipRRect(
-      borderRadius: borderRadius(widget.isISend),
-      child: SizedBox(width: _trulyWidth, height: _trulyHeight, child: _child),
+    final radius = borderRadius(widget.isISend);
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        border: Border.all(color: Styles.c_E8EAEF, width: 0.5),
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: SizedBox(width: _trulyWidth, height: _trulyHeight, child: _child),
+      ),
     );
-    return child;
   }
 }

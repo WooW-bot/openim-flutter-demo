@@ -69,24 +69,28 @@ class _SingleRoomViewState extends SignalState<SingleRoomView> {
     // This will throw an Exception if it fails for any reason.
     try {
       //create new room
-      _room = Room();
+      final roomOpts = RoomOptions(
+        dynacast: false,
+        adaptiveStream: false,
+        defaultCameraCaptureOptions: const CameraCaptureOptions(
+          params: VideoParametersPresets.h720_169,
+        ),
+        defaultVideoPublishOptions: const VideoPublishOptions(
+          simulcast: false,
+          videoCodec: 'H264',
+          videoEncoding: VideoEncoding(
+            maxBitrate: 2500 * 1000,
+            maxFramerate: 30,
+          ),
+        ),
+      );
+      _room = Room(roomOptions: roomOpts);
 
       // Create a Listener before connecting
       _listener = _room?.createListener();
       // Try to connect to the room
       // This will throw an Exception if it fails for any reason.
-      await _room?.connect(url, token,
-          roomOptions: RoomOptions(
-              dynacast: true,
-              adaptiveStream: true,
-              defaultCameraCaptureOptions: const CameraCaptureOptions(params: VideoParametersPresets.h720_169),
-              defaultVideoPublishOptions: VideoPublishOptions(
-                  simulcast: true,
-                  videoCodec: 'VP9',
-                  videoEncoding: const VideoEncoding(
-                    maxBitrate: 5 * 1000 * 1000,
-                    maxFramerate: 15,
-                  ))));
+      await _room?.connect(url, token);
       if (!mounted) return;
       _room?.addListener(_onRoomDidUpdate);
       if (null != _listener) _setUpListeners();

@@ -11,6 +11,20 @@ class GroupManageLogic extends GetxController {
 
   Rx<GroupInfo> get groupInfo => groupSetupLogic.groupInfo;
 
+  bool get isMuted => groupInfo.value.status == GroupStatus.muted;
+
+  Future<void> toggleGroupMute(bool mute) async {
+    await LoadingView.singleton.wrap(
+      asyncFunction: () => OpenIM.iMManager.groupManager.changeGroupMute(
+        groupID: groupInfo.value.groupID,
+        mute: mute,
+      ),
+    );
+    groupInfo.update((val) {
+      val?.status = mute ? GroupStatus.muted : GroupStatus.normal;
+    });
+  }
+
   void transferGroupOwnerRight() async {
     var result = await AppNavigator.startGroupMemberList(
       groupInfo: groupInfo.value,

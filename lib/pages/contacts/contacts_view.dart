@@ -21,6 +21,17 @@ class ContactsPage extends StatelessWidget {
         () => SingleChildScrollView(
           child: Column(
             children: [
+              GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: logic.searchContacts,
+                child: Container(
+                  color: Styles.c_FFFFFF,
+                  padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+                  child: SearchBox(
+                    hintText: StrRes.search,
+                  ),
+                ),
+              ),
               _buildItemView(
                 assetsName: ImageRes.newFriend,
                 label: StrRes.newFriend,
