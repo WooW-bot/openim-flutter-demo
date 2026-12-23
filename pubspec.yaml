@@ -100,7 +100,8 @@ dependencies:
       ref: 56db1b3
   focus_detector_v2: ^3.1.0+1
   persistent_bottom_nav_bar_v2: ^5.3.1
-  flutter_openim_sdk: ^3.8.3+hotfix.12
+  flutter_openim_sdk_rust:
+    path: ../openim-sdk-flutter-rust
 
   openim_common:
     path: openim_common
@@ -108,8 +109,8 @@ dependencies:
     path: openim_live
 
 dependency_overrides:
-  flutter_openim_sdk:
-    path: ../open-im-sdk-flutter
+  flutter_openim_sdk_rust:
+    path: ../openim-sdk-flutter-rust
   livekit_client:
     path: third_party/livekit_client
 

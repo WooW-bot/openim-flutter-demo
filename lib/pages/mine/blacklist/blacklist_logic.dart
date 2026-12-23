@@ -1,4 +1,4 @@
-import 'package:flutter_openim_sdk/flutter_openim_sdk.dart';
+import 'package:flutter_openim_sdk_rust/flutter_openim_sdk_rust.dart';
 import 'package:get/get.dart';
 
 class BlacklistLogic extends GetxController {

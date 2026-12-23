@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:collection/collection.dart';
-import 'package:flutter_openim_sdk/flutter_openim_sdk.dart';
+import 'package:flutter_openim_sdk_rust/flutter_openim_sdk_rust.dart';
 import 'package:get/get.dart';
 
 import '../../../core/controller/im_controller.dart';

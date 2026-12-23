@@ -1,0 +1,46 @@
+# Miscellaneous
+.DS_Store
+*.class
+*.log
+*.pyc
+*.swp
+.atom/
+.buildlog/
+.history
+.svn/
+*.iml
+.idea/
+.vscode/
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+
+# Android
+**/.gradle/
+**/.kotlin/
+**/build/
+**/captures/
+**/android/local.properties
+**/android/gradle/wrapper/gradle-wrapper.jar
+**/android/app/debug
+**/android/app/profile
+**/android/app/release
+
+# iOS / macOS
+**/.symlinks/
+**/Pods/
+**/ios/Flutter/Flutter.podspec
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/ephemeral/
+**/ios/Flutter/flutter_export_environment.sh
+**/xcuserdata/
+ios/Runner.xcodeproj/project.pbxproj.backup
+ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme.backup
+**/macos/Flutter/ephemeral/

@@ -1,4 +1,4 @@
-import 'package:flutter_openim_sdk/flutter_openim_sdk.dart';
+import 'package:flutter_openim_sdk_rust/flutter_openim_sdk_rust.dart';
 import 'package:get/get.dart';
 import 'package:openim/pages/contacts/add_by_search/add_by_search_logic.dart';
 import 'package:openim/pages/contacts/contacts_logic.dart';
