@@ -11,9 +11,9 @@
   •
   <a href="https://github.com/openimsdk/open-im-server">OpenIM Server</a>
   •
-  <a href="https://github.com/openimsdk/open-im-sdk-flutter">openim-sdk-flutter</a>
+  <a href="https://github.com/WooW-bot/openim-sdk-flutter-rust">openim-sdk-flutter-rust</a>
   •
-  <a href="https://github.com/openimsdk/openim-sdk-core">openim-sdk-core</a>
+  <a href="https://github.com/WooW-bot/openim-sdk-rust">openim-sdk-rust</a>
 </p>
 OpenIM 为开发者提供开源即时通讯 SDK，作为 Twilio、Sendbird 等云服务的替代方案。借助 OpenIM，开发者可以构建安全可靠的即时通讯应用，如 WeChat、Zoom、Slack 等。
 

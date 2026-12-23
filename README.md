@@ -11,9 +11,9 @@
   •
   <a href="https://github.com/openimsdk/open-im-server">OpenIM Server</a>
   •
-  <a href="https://github.com/openimsdk/open-im-sdk-flutter">openim-sdk-flutter</a>
+  <a href="https://github.com/WooW-bot/openim-sdk-flutter-rust">openim-sdk-flutter-rust</a>
   •
-  <a href="https://github.com/openimsdk/openim-sdk-core">openim-sdk-core</a>
+  <a href="https://github.com/WooW-bot/openim-sdk-rust">openim-sdk-rust</a>
 </p>
 
 OpenIM provides an open-source Instant Messaging (IM) SDK for developers, serving as an alternative solution to cloud services like Twilio and Sendbird. With OpenIM, developers can build secure and reliable IM applications similar to WeChat, Zoom, and Slack.
